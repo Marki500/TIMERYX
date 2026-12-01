@@ -9,7 +9,8 @@ import { useUserStore } from '@/stores/useUserStore'
 interface Message {
     id: string
     project_id: string
-    user_id: string
+    user_id: string | null
+    guest_name?: string | null
     message: string
     created_at: string
     updated_at: string
@@ -88,7 +89,7 @@ export function ProjectChat({ projectId, userType }: ProjectChatProps) {
             .from('project_messages')
             .select('*')
             .eq('project_id', projectId)
-            .order('created_at', { ascending: true })
+            .order('created_at', { ascending: false })
             .limit(100) as any)
 
         if (messagesError || !messagesData) {
@@ -98,7 +99,7 @@ export function ProjectChat({ projectId, userType }: ProjectChatProps) {
         }
 
         // Get unique user IDs
-        const userIds: string[] = [...new Set(messagesData.map((m: any) => m.user_id) as string[])]
+        const userIds: string[] = [...new Set(messagesData.map((m: any) => m.user_id).filter(Boolean) as string[])]
 
         // Fetch profiles for these users
         const { data: profilesData } = await (supabase
@@ -125,9 +126,9 @@ export function ProjectChat({ projectId, userType }: ProjectChatProps) {
         )
 
         // Combine messages with profiles
-        const messagesWithProfiles = messagesData.map((msg: any) => ({
+        const messagesWithProfiles = messagesData.reverse().map((msg: any) => ({
             ...msg,
-            profiles: profilesMap.get(msg.user_id)
+            profiles: msg.guest_name ? { full_name: msg.guest_name, role: 'client' } : profilesMap.get(msg.user_id)
         }))
 
         setMessages(messagesWithProfiles)
@@ -210,7 +211,7 @@ export function ProjectChat({ projectId, userType }: ProjectChatProps) {
                 ) : (
                     <AnimatePresence>
                         {messages.map((msg) => {
-                            const isOwn = msg.user_id === profile?.id
+                            const isOwn = !!msg.user_id && msg.user_id === profile?.id
                             const isEditing = editingId === msg.id
 
                             return (
@@ -235,7 +236,7 @@ export function ProjectChat({ projectId, userType }: ProjectChatProps) {
                                                 ? 'bg-blue-500/20 text-blue-400'
                                                 : 'bg-green-500/20 text-green-400'
                                                 }`}>
-                                                {msg.profiles?.role === 'member' ? 'Member' : 'Client'}
+                                                {msg.guest_name ? 'Visitante' : msg.profiles?.role === 'member' ? 'Member' : 'Client'}
                                             </span>
                                             <span className="text-xs text-zinc-500">
                                                 {new Date(msg.created_at).toLocaleTimeString([], {

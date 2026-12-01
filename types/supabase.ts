@@ -232,6 +232,12 @@ export interface Database {
                 }
                 Relationships: EmptyRelationships
             }
+            project_share_links: {
+                Row: { project_id: string; token: string; created_at: string }
+                Insert: { project_id: string; token?: string; created_at?: string }
+                Update: { token?: string }
+                Relationships: EmptyRelationships
+            }
             project_clients: {
                 Row: {
                     id: string
@@ -347,7 +353,8 @@ export interface Database {
                 Row: {
                     id: string
                     project_id: string
-                    user_id: string
+                    user_id: string | null
+                    guest_name: string | null
                     message: string
                     created_at: string
                     updated_at: string
@@ -356,7 +363,8 @@ export interface Database {
                 Insert: {
                     id?: string
                     project_id: string
-                    user_id: string
+                    user_id?: string | null
+                    guest_name?: string | null
                     message: string
                     created_at?: string
                     updated_at?: string
@@ -365,7 +373,8 @@ export interface Database {
                 Update: {
                     id?: string
                     project_id?: string
-                    user_id?: string
+                    user_id?: string | null
+                    guest_name?: string | null
                     message?: string
                     created_at?: string
                     updated_at?: string
@@ -474,6 +483,14 @@ export interface Database {
                 Returns: (Database['public']['Tables']['tasks']['Row'] & {
                     total_duration: number
                 })[]
+            }
+            get_shared_project: {
+                Args: { p_token: string }
+                Returns: Json
+            }
+            send_shared_project_message: {
+                Args: { p_token: string; p_name: string; p_message: string }
+                Returns: undefined
             }
             get_client_projects: {
                 Args: {

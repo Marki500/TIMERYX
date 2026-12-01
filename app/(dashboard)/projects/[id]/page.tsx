@@ -119,7 +119,7 @@ export default function ProjectDetailsPage() {
                             className="px-5 py-3 bg-blue-500/10 text-blue-400 border border-blue-500/20 font-semibold rounded-xl hover:bg-blue-500/20 transition-colors flex items-center justify-center gap-2"
                         >
                             <UserPlus size={18} />
-                            Invite Client
+                            Compartir proyecto
                         </button>
                         <button
                             onClick={() => openCreateModal(null, projectId)}

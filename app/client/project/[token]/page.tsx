@@ -1,299 +1,113 @@
-'use client'
+﻿'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { Clock, CheckCircle2, Circle, AlertCircle, Loader2, UserPlus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { formatDuration } from '@/lib/utils/formatDuration'
-import Link from 'next/link'
 
-type Task = {
-    id: string
-    title: string
-    status: 'todo' | 'in_progress' | 'done'
-    total_duration?: number
-    due_date?: string
+type SharedProject = {
+    name: string
+    tasks: { id: string; title: string; status: string; due_date: string | null }[]
+    messages: { id: string; author: string; message: string; created_at: string; is_guest: boolean; is_edited: boolean }[]
 }
 
 export default function ClientProjectView() {
-    const params = useParams()
-    const token = params.token as string
-
+    const { token } = useParams<{ token: string }>()
+    const supabase = useMemo(() => createClient(), [])
+    const [project, setProject] = useState<SharedProject | null>(null)
+    const [name, setName] = useState('')
+    const [message, setMessage] = useState('')
+    const [error, setError] = useState('')
+    const [sendError, setSendError] = useState('')
+    const [sending, setSending] = useState(false)
     const [loading, setLoading] = useState(true)
-    const [project, setProject] = useState<any>(null)
-    const [tasks, setTasks] = useState<Task[]>([])
-    const [error, setError] = useState<string | null>(null)
-    const supabase = createClient()
 
     useEffect(() => {
-        async function loadProject() {
+        let active = true
+        let pending = false
+        setProject(null)
+        setLoading(true)
+        setError('')
+        setMessage('')
+        setName('')
+        try { setName(localStorage.getItem('timeryx-guest-name') || '') } catch {}
+        async function refresh() {
+            if (pending) return
+            pending = true
             try {
-                // Get project by token using RPC function
-                const { data: projectData, error: projectError } = await (supabase.rpc as any)('get_project_by_token', {
-                    p_token: token
-                })
-
-                if (projectError || !projectData || projectData.length === 0) {
-                    setError('Invalid or expired access link')
-                    setLoading(false)
-                    return
-                }
-
-                setProject(projectData[0])
-
-                // Fetch tasks for this project
-                const { data: tasksData } = await (supabase.rpc as any)('get_tasks_with_duration', {
-                    p_project_id: projectData[0].project_id
-                })
-
-                if (tasksData) {
-                    setTasks(tasksData)
-                }
-
-                setLoading(false)
-            } catch (err) {
-                console.error('Error loading project:', err)
-                setError('Failed to load project')
-                setLoading(false)
-            }
+                const { data, error } = await (supabase.rpc as any)('get_shared_project', { p_token: token })
+                if (!active) return
+                if (error || !data) {
+                    setProject(null)
+                    setError('No se pudo acceder al proyecto. El enlace puede estar desactivado o haber cambiado. Puedes volver a intentarlo o pedir un nuevo enlace al equipo.')
+                } else { setProject(data); setError('') }
+            } catch {
+                if (active) { setProject(null); setError('No se pudo conectar. Volveremos a intentarlo automáticamente.') }
+            } finally { pending = false; if (active) setLoading(false) }
         }
+        refresh()
+        const timer = setInterval(refresh, 5000)
+        return () => { active = false; clearInterval(timer) }
+    }, [token, supabase])
 
-        if (token) {
-            loadProject()
-        }
-    }, [token])
-
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#111111] to-[#1a0a2e] flex items-center justify-center">
-                <div className="flex items-center gap-3 text-white">
-                    <Loader2 className="animate-spin" size={24} />
-                    <span>Loading project...</span>
-                </div>
-            </div>
-        )
+    async function send(event: React.FormEvent) {
+        event.preventDefault()
+        if (sending || !name.trim() || !message.trim()) return
+        setSending(true)
+        setSendError('')
+        try {
+            const { error } = await (supabase.rpc as any)('send_shared_project_message', {
+                p_token: token, p_name: name.trim(), p_message: message.trim()
+            })
+            if (error) { setSendError(error.message || 'No se pudo enviar el mensaje.'); return }
+            try { localStorage.setItem('timeryx-guest-name', name.trim()) } catch {}
+            setMessage('')
+            const { data, error: refreshError } = await (supabase.rpc as any)('get_shared_project', { p_token: token })
+            if (!refreshError && data) setProject(data)
+        } catch { setSendError('No se pudo conectar. Comprueba la conexión antes de volver a enviar.') }
+        finally { setSending(false) }
     }
 
-    if (error || !project) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#111111] to-[#1a0a2e] flex items-center justify-center p-4">
-                <div className="max-w-md w-full bg-red-500/10 border border-red-500/20 rounded-2xl p-8 text-center">
-                    <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
-                    <h2 className="text-xl font-bold text-white mb-2">Access Denied</h2>
-                    <p className="text-zinc-400">{error || 'Unable to load project'}</p>
-                </div>
-            </div>
-        )
-    }
-
-    const totalDuration = tasks.reduce((sum, task) => sum + (task.total_duration || 0), 0)
-    const budgetUsage = project.project_budget_hours_monthly > 0
-        ? (totalDuration / (project.project_budget_hours_monthly * 3600)) * 100
-        : 0
-
-    const completedTasks = tasks.filter(t => t.status === 'done').length
-    const totalTasks = tasks.length
-    const progress = totalTasks > 0 ? (completedTasks / totalTasks) * 100 : 0
-
-    const getStatusIcon = (status: string) => {
-        switch (status) {
-            case 'done':
-                return <CheckCircle2 size={18} className="text-green-500" />
-            case 'in_progress':
-                return <Circle size={18} className="text-blue-500 fill-blue-500/20" />
-            default:
-                return <Circle size={18} className="text-zinc-600" />
-        }
-    }
-
-    const getStatusLabel = (status: string) => {
-        switch (status) {
-            case 'done':
-                return 'Completed'
-            case 'in_progress':
-                return 'In Progress'
-            default:
-                return 'To Do'
-        }
-    }
-
+    const field = 'w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-white'
+    const completed = project?.tasks.filter(t => t.status === 'done').length || 0
     return (
-        <div className="min-h-screen bg-gradient-to-br from-[#0a0a0a] via-[#111111] to-[#1a0a2e] text-white">
-            {/* Create Account Banner */}
-            {!project.client_user_id && (
-                <div className="bg-gradient-to-r from-primary-500/20 to-blue-500/20 border-b border-primary-500/20 backdrop-blur-xl">
-                    <div className="max-w-5xl mx-auto px-8 py-4 flex items-center justify-between">
-                        <div>
-                            <p className="font-semibold">Want permanent access to this project?</p>
-                            <p className="text-sm text-zinc-300">Create a free account to access anytime</p>
+        <main className="min-h-screen bg-zinc-950 text-white p-4 md:p-8">
+            <div className="max-w-4xl mx-auto space-y-8">
+                {loading ? <p role="status">Cargando proyecto…</p> : error ? <p role="alert" className="rounded-xl bg-red-500/10 p-6 text-red-300">{error}</p> : project && <>
+                    <header className="space-y-3">
+                        <p className="text-sm text-zinc-400">Espacio del cliente · Acceso mediante enlace privado</p>
+                        <h1 className="text-3xl font-bold">{project.name}</h1>
+                        <p className="text-zinc-300">{completed} de {project.tasks.length} tareas completadas</p>
+                    </header>
+                    <section className="space-y-3" aria-labelledby="tasks-title">
+                        <h2 id="tasks-title" className="text-xl font-semibold">Tareas</h2>
+                        {!project.tasks.length && <p className="text-zinc-400">Todavía no hay tareas.</p>}
+                        {project.tasks.map(task => <article key={task.id} className="rounded-xl border border-white/10 bg-white/5 p-4 flex flex-wrap justify-between gap-3">
+                            <h3 className="font-medium break-words min-w-0">{task.title}</h3>
+                            <div className="text-sm text-zinc-400">{({ done: 'Completada', in_progress: 'En curso', todo: 'Pendiente', backlog: 'Por planificar', review: 'En revisión', cancelled: 'Cancelada' } as Record<string, string>)[task.status] || task.status}
+                                {task.due_date && <span> · Fecha: {new Date(task.due_date).toLocaleDateString('es-ES')}</span>}
+                            </div>
+                        </article>)}
+                    </section>
+                    <section className="space-y-4 rounded-2xl border border-white/10 p-4 md:p-6" aria-labelledby="chat-title">
+                        <h2 id="chat-title" className="text-xl font-semibold">Chat del proyecto</h2>
+                        <p className="text-sm text-zinc-400">Escribe tu nombre para conversar con el equipo. No necesitas una cuenta. Los nombres de visitantes no están verificados.</p>
+                        <div className="max-h-[480px] overflow-y-auto space-y-3" role="log" aria-label="Mensajes del proyecto">
+                            {!project.messages.length && <p className="text-zinc-400">Todavía no hay mensajes. Inicia la conversación.</p>}
+                            {project.messages.map(msg => <article key={msg.id} className="rounded-xl bg-white/5 p-3">
+                                <div className="text-sm text-zinc-400 flex flex-wrap gap-2"><strong className="text-white">{msg.author}</strong><span>{msg.is_guest ? 'Visitante' : 'Usuario registrado'}</span><time dateTime={msg.created_at}>{new Date(msg.created_at).toLocaleString('es-ES')}</time></div>
+                                <p className="mt-1 whitespace-pre-wrap break-words">{msg.message}</p>
+                                {msg.is_edited && <span className="text-xs text-zinc-500">Editado</span>}
+                            </article>)}
                         </div>
-                        <Link href={`/client/invite/${token}`}>
-                            <button className="px-5 py-2.5 bg-white text-black font-semibold rounded-full hover:bg-zinc-200 transition-colors flex items-center gap-2">
-                                <UserPlus size={18} />
-                                Create Account
-                            </button>
-                        </Link>
-                    </div>
-                </div>
-            )}
-
-            <div className="max-w-5xl mx-auto p-8">
-                {/* Project Header */}
-                <motion.div
-                    initial={{ opacity: 0, y: -20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="mb-8"
-                >
-                    <div className="flex items-center gap-3 mb-4">
-                        <div
-                            className="w-4 h-4 rounded-full"
-                            style={{ backgroundColor: project.project_color }}
-                        />
-                        <h1 className="text-4xl font-bold">{project.project_name}</h1>
-                    </div>
-                    {project.project_description && (
-                        <p className="text-zinc-400">{project.project_description}</p>
-                    )}
-                </motion.div>
-
-                {/* Stats Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.1 }}
-                        className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-6"
-                    >
-                        <div className="flex items-center gap-3 mb-2">
-                            <Clock className="text-blue-400" size={20} />
-                            <p className="text-sm text-zinc-400">Time Logged</p>
-                        </div>
-                        <p className="text-3xl font-bold">{formatDuration(totalDuration)}</p>
-                        {project.project_budget_hours_monthly > 0 && (
-                            <p className="text-xs text-zinc-500 mt-1">
-                                of {project.project_budget_hours_monthly}h budget
-                            </p>
-                        )}
-                    </motion.div>
-
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.2 }}
-                        className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-6"
-                    >
-                        <div className="flex items-center gap-3 mb-2">
-                            <CheckCircle2 className="text-green-400" size={20} />
-                            <p className="text-sm text-zinc-400">Progress</p>
-                        </div>
-                        <p className="text-3xl font-bold">{Math.round(progress)}%</p>
-                        <p className="text-xs text-zinc-500 mt-1">
-                            {completedTasks} of {totalTasks} tasks
-                        </p>
-                    </motion.div>
-
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 }}
-                        className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-6"
-                    >
-                        <div className="flex items-center gap-3 mb-2">
-                            <AlertCircle className={`${budgetUsage > 100 ? 'text-red-400' : 'text-orange-400'}`} size={20} />
-                            <p className="text-sm text-zinc-400">Budget Usage</p>
-                        </div>
-                        <p className={`text-3xl font-bold ${budgetUsage > 100 ? 'text-red-400' : ''}`}>
-                            {Math.round(budgetUsage)}%
-                        </p>
-                        {budgetUsage > 100 && (
-                            <p className="text-xs text-red-400 mt-1">Over budget</p>
-                        )}
-                    </motion.div>
-                </div>
-
-                {/* Budget Progress Bar */}
-                {project.project_budget_hours_monthly > 0 && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.4 }}
-                        className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-6 mb-8"
-                    >
-                        <div className="flex justify-between items-center mb-3">
-                            <h3 className="font-semibold">Monthly Budget</h3>
-                            <span className="text-sm text-zinc-400">
-                                {formatDuration(totalDuration)} / {project.project_budget_hours_monthly}h
-                            </span>
-                        </div>
-                        <div className="h-3 bg-white/5 rounded-full overflow-hidden">
-                            <div
-                                className={`h-full transition-all ${budgetUsage > 100
-                                    ? 'bg-red-500'
-                                    : budgetUsage > 80
-                                        ? 'bg-orange-500'
-                                        : 'bg-blue-500'
-                                    }`}
-                                style={{ width: `${Math.min(budgetUsage, 100)}%` }}
-                            />
-                        </div>
-                    </motion.div>
-                )}
-
-                {/* Tasks List */}
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 }}
-                >
-                    <h2 className="text-2xl font-bold mb-6">Tasks</h2>
-
-                    {tasks.length === 0 ? (
-                        <div className="text-center py-12 bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl">
-                            <p className="text-zinc-400">No tasks yet</p>
-                        </div>
-                    ) : (
-                        <div className="space-y-3">
-                            {tasks.map((task, index) => (
-                                <motion.div
-                                    key={task.id}
-                                    initial={{ opacity: 0, x: -20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    transition={{ delay: 0.05 * index }}
-                                    className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-xl p-4"
-                                >
-                                    <div className="flex items-center justify-between">
-                                        <div className="flex items-center gap-3 flex-1">
-                                            {getStatusIcon(task.status)}
-                                            <div className="flex-1">
-                                                <h3 className="font-medium">{task.title}</h3>
-                                                <div className="flex items-center gap-4 mt-1">
-                                                    <span className="text-xs text-zinc-500">
-                                                        {getStatusLabel(task.status)}
-                                                    </span>
-                                                    {task.due_date && (
-                                                        <span className="text-xs text-zinc-500">
-                                                            Due: {new Date(task.due_date).toLocaleDateString()}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        </div>
-                                        {task.total_duration !== undefined && task.total_duration > 0 && (
-                                            <div className="text-right">
-                                                <p className="text-sm font-medium">
-                                                    {formatDuration(task.total_duration)}
-                                                </p>
-                                                <p className="text-xs text-zinc-500">logged</p>
-                                            </div>
-                                        )}
-                                    </div>
-                                </motion.div>
-                            ))}
-                        </div>
-                    )}
-                </motion.div>
+                        <form onSubmit={send} className="space-y-3">
+                            <label className="block text-sm">Tu nombre<input className={`${field} mt-1`} value={name} onChange={e => setName(e.target.value)} required maxLength={80} autoComplete="name" disabled={sending} /></label>
+                            <label className="block text-sm">Mensaje<textarea className={`${field} mt-1`} value={message} onChange={e => setMessage(e.target.value)} required maxLength={4000} rows={3} disabled={sending} /></label>
+                            {sendError && <p role="alert" className="text-red-300">{sendError}</p>}
+                            <button type="submit" disabled={sending || !name.trim() || !message.trim()} className="rounded-xl bg-blue-600 px-6 py-3 font-semibold disabled:opacity-50">{sending ? 'Enviando…' : 'Enviar mensaje'}</button>
+                        </form>
+                    </section>
+                </>}
             </div>
-        </div>
+        </main>
     )
 }

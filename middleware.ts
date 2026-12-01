@@ -66,6 +66,7 @@ export async function middleware(request: NextRequest) {
         path === '/login' ||
         path === '/register' ||
         path.startsWith('/client/invite/') ||
+        path.startsWith('/client/project/') ||
         path === '/accept-invite' ||
         path === '/manifest.webmanifest' ||
         path === '/manifest.json' ||

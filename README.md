@@ -136,6 +136,33 @@ npm run build
 
 ## Database Schema
 
+### Private client links (no account required)
+
+Apply `migrations/20261201_project_share_links.sql` in the Supabase SQL editor after
+`migrations/create_project_clients.sql` and `migrations/create_project_messages.sql`.
+The migration runs in a transaction. It creates a separate link table and two
+token-checked RPC functions, and allows named guest messages in the existing chat.
+
+Project admins can open **Compartir proyecto**, create and copy a private link,
+preview the client view, rotate the link or disable it. The client can read all
+task titles, statuses and due dates, plus the latest 100 project chat messages,
+and send messages with a name without registering. The name is not verified.
+The guest view refreshes every five seconds; the team receives messages in its
+existing project chat. Rotation and disabling preserve chat history and invalidate
+the previous link for both reads and sends. These controls affect these new links;
+existing account invitations are managed separately.
+
+No email, budget, internal task description or user identifier is returned by
+the public RPC. Anonymous table access is not granted. Guest messages are limited
+to 4,000 characters, names to 80, and sends to one per two seconds per project link.
+Anyone with the link can read the shared information and write in the chat.
+
+Verify with two projects and separate admin/client browsers: create a link, open
+it while signed out, send a guest message, reply from the team, check that only
+the selected project's tasks/messages appear, then rotate and disable the link.
+The old link must fail to load or send. A non-admin must not be able to read or
+change the link table, and direct anonymous inserts into chat must fail.
+
 The complete database schema is in `schema.sql` and includes:
 
 - **Tables**: profiles, workspaces, workspace_members, projects, tasks, time_entries, messages, notifications

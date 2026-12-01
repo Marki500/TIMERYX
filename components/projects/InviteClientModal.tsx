@@ -1,10 +1,7 @@
-'use client'
+﻿'use client'
 
-import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X, Mail, Link as LinkIcon, Check, Copy, UserPlus } from 'lucide-react'
-import { inviteClient } from '@/app/actions/invite-client'
-import { useToast } from '@/stores/useToast'
+import { useEffect, useMemo, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
 
 interface InviteClientModalProps {
     isOpen: boolean
@@ -14,212 +11,101 @@ interface InviteClientModalProps {
 }
 
 export function InviteClientModal({ isOpen, onClose, projectId, projectName }: InviteClientModalProps) {
-    const [email, setEmail] = useState('')
-    const [allowRegistration, setAllowRegistration] = useState(true)
-    const [isInviting, setIsInviting] = useState(false)
-    const [inviteLink, setInviteLink] = useState<string | null>(null)
+    const supabase = useMemo(() => createClient(), [])
+    const [token, setToken] = useState<string | null>(null)
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState('')
     const [copied, setCopied] = useState(false)
-    const { addToast } = useToast()
+    const [confirming, setConfirming] = useState<'rotate' | 'revoke' | null>(null)
+    const [ready, setReady] = useState(false)
+    const [origin, setOrigin] = useState('')
 
-    const handleInvite = async () => {
-        if (!email.trim()) return
-
-        setIsInviting(true)
-
-        try {
-            const result = await inviteClient(projectId, email.trim(), allowRegistration)
-
-            if (result.success && result.inviteLink) {
-                setInviteLink(result.inviteLink)
-                addToast('Client invited successfully!', 'success')
-            } else {
-                addToast(result.error || 'Failed to invite client', 'error')
-            }
-        } catch (error) {
-            console.error('Error inviting client:', error)
-            addToast('An unexpected error occurred', 'error')
-        } finally {
-            setIsInviting(false)
-        }
-    }
-
-    const handleCopyLink = () => {
-        if (inviteLink) {
-            navigator.clipboard.writeText(inviteLink)
-            setCopied(true)
-            addToast('Link copied to clipboard!', 'success')
-            setTimeout(() => setCopied(false), 2000)
-        }
-    }
-
-    const handleClose = () => {
-        setEmail('')
-        setAllowRegistration(true)
-        setInviteLink(null)
+    useEffect(() => {
+        if (!isOpen) return
+        let active = true
+        setOrigin(window.location.origin)
+        setToken(null)
+        setReady(false)
+        setError('')
         setCopied(false)
-        onClose()
+        setConfirming(null)
+        async function load() {
+            const { data: { user } } = await supabase.auth.getUser()
+            const { data: project } = await supabase.from('projects').select('workspace_id').eq('id', projectId).single()
+            const { data: membership } = user && project
+                ? await supabase.from('workspace_members').select('role').eq('workspace_id', project.workspace_id).eq('user_id', user.id).single()
+                : { data: null }
+            if (!active) return
+            if (membership?.role !== 'admin') {
+                setError('Solo los administradores pueden gestionar el enlace.')
+                return
+            }
+            const { data, error } = await supabase.from('project_share_links').select('token').eq('project_id', projectId).maybeSingle()
+            if (!active) return
+            if (error) setError('No se pudo cargar el enlace. Comprueba que la migración de enlaces compartidos esté aplicada.')
+            else { setToken(data?.token ?? null); setReady(true) }
+        }
+        load().catch(() => { if (active) setError('No se pudo cargar el enlace.') })
+        return () => { active = false }
+    }, [isOpen, projectId, supabase])
+
+    async function manage(action: 'create' | 'rotate' | 'revoke') {
+        if (busy) return
+        setBusy(true)
+        setError('')
+        setCopied(false)
+        try {
+            const table = () => supabase.from('project_share_links')
+            if (action === 'revoke') {
+                const { data, error } = await table().delete().eq('project_id', projectId).select('project_id').single()
+                if (error || !data) throw new Error()
+                setToken(null)
+            } else {
+                const nextToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('')
+                const query = action === 'create'
+                    ? table().insert({ project_id: projectId, token: nextToken })
+                    : table().update({ token: nextToken }).eq('project_id', projectId)
+                const { data, error } = await query.select('token').single()
+                if (error || !data) throw new Error()
+                setToken(data.token)
+            }
+            setConfirming(null)
+        } catch { setError('No se pudo guardar el cambio. Vuelve a abrir el panel e inténtalo otra vez.') }
+        finally { setBusy(false) }
     }
 
     if (!isOpen) return null
-
+    const link = token ? `${origin}/client/project/${token}` : ''
+    const button = 'rounded-xl bg-white/10 px-4 py-3 text-white disabled:opacity-50 hover:bg-white/20'
     return (
-        <AnimatePresence>
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-                    onClick={handleClose}
-                />
-                <motion.div
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    className="relative w-full max-w-md bg-zinc-900/95 backdrop-blur-xl border border-white/10 rounded-3xl p-6 shadow-2xl z-10"
-                >
-                    <div className="flex items-center justify-between mb-6">
-                        <div>
-                            <h3 className="text-xl font-bold text-white">Invite Client</h3>
-                            <p className="text-sm text-zinc-400 mt-1">to {projectName}</p>
-                        </div>
-                        <button
-                            onClick={handleClose}
-                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 flex items-center justify-center transition-colors"
-                        >
-                            <X className="w-4 h-4 text-zinc-400" />
-                        </button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4">
+            <section role="dialog" aria-modal="true" aria-labelledby="share-title" className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl border border-white/10 bg-zinc-900 p-6 text-white space-y-5">
+                <div className="flex justify-between gap-4">
+                    <div><h2 id="share-title" className="text-xl font-bold">Compartir proyecto</h2><p className="text-zinc-400">{projectName}</p></div>
+                    <button className={button} onClick={onClose} disabled={busy} aria-label="Cerrar">✕</button>
+                </div>
+                <p className="text-sm text-zinc-300">El cliente podrá ver los títulos, estados y fechas de las tareas y participar en el chat del proyecto con su nombre, sin crear una cuenta.</p>
+                <p className="text-sm text-amber-300">Cualquier persona con el enlace tendrá acceso a las tareas y al historial del chat. Comparte el enlace solo con tu cliente.</p>
+                {error && <p role="alert" className="text-red-400">{error}</p>}
+                {!ready && !error && <p>Cargando…</p>}
+                {ready && (token ? <>
+                    <label className="block text-sm">Enlace privado<input aria-label="Enlace privado" readOnly value={link} className="mt-2 w-full rounded-xl bg-black/30 border border-white/10 p-3" /></label>
+                    <div className="flex flex-wrap gap-3">
+                        <button className={button} disabled={busy} onClick={async () => {
+                            try { await navigator.clipboard.writeText(link); setCopied(true) }
+                            catch { setError('No se pudo copiar. Selecciona y copia el enlace manualmente.') }
+                        }}>{copied ? 'Copiado' : 'Copiar enlace'}</button>
+                        <a className={button} href={link} target="_blank" rel="noreferrer">Vista del cliente</a>
+                        <button className={button} disabled={busy} onClick={() => setConfirming('rotate')}>Renovar enlace</button>
+                        <button className={button} disabled={busy} onClick={() => setConfirming('revoke')}>Desactivar</button>
                     </div>
-
-                    {!inviteLink ? (
-                        <div className="space-y-5">
-                            {/* Email Input */}
-                            <div>
-                                <label className="text-xs font-medium text-zinc-400 uppercase mb-2 block tracking-wider">
-                                    Client Email
-                                </label>
-                                <div className="relative">
-                                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
-                                    <input
-                                        type="email"
-                                        value={email}
-                                        onChange={(e) => setEmail(e.target.value)}
-                                        placeholder="client@example.com"
-                                        autoFocus
-                                        onKeyDown={(e) => e.key === 'Enter' && handleInvite()}
-                                        className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white placeholder-zinc-600 focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:border-primary-500/50 transition-all"
-                                    />
-                                </div>
-                                <p className="text-xs text-zinc-500 mt-2">
-                                    Client will receive a unique link to view this project
-                                </p>
-                            </div>
-
-                            {/* Allow Registration Checkbox */}
-                            <div className="bg-white/[0.02] border border-white/10 rounded-xl p-4">
-                                <label className="flex items-start gap-3 cursor-pointer group">
-                                    <input
-                                        type="checkbox"
-                                        checked={allowRegistration}
-                                        onChange={(e) => setAllowRegistration(e.target.checked)}
-                                        className="mt-0.5 w-4 h-4 rounded border-white/20 bg-white/5 text-primary-500 focus:ring-2 focus:ring-primary-500/50 focus:ring-offset-0 cursor-pointer"
-                                    />
-                                    <div className="flex-1">
-                                        <p className="text-sm font-medium text-white group-hover:text-primary-400 transition-colors">
-                                            Allow client to create account
-                                        </p>
-                                        <p className="text-xs text-zinc-500 mt-1">
-                                            Client can create a free account to access this project permanently and use chat features
-                                        </p>
-                                    </div>
-                                </label>
-                            </div>
-
-                            {/* Actions */}
-                            <div className="flex gap-3 pt-2">
-                                <button
-                                    onClick={handleClose}
-                                    className="flex-1 py-3 rounded-xl bg-white/5 text-zinc-400 font-medium hover:bg-white/10 transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={handleInvite}
-                                    disabled={!email.trim() || isInviting}
-                                    className="flex-1 py-3 rounded-xl bg-gradient-to-r from-primary-500 to-indigo-500 text-white font-bold hover:shadow-lg hover:shadow-primary-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                                >
-                                    {isInviting ? (
-                                        'Inviting...'
-                                    ) : (
-                                        <>
-                                            <UserPlus size={18} />
-                                            Send Invite
-                                        </>
-                                    )}
-                                </button>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="space-y-5">
-                            {/* Success Message */}
-                            <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-4">
-                                <div className="flex items-center gap-3 mb-2">
-                                    <div className="w-8 h-8 rounded-full bg-green-500/20 flex items-center justify-center">
-                                        <Check className="w-5 h-5 text-green-400" />
-                                    </div>
-                                    <div>
-                                        <p className="font-semibold text-white">Invitation Created!</p>
-                                        <p className="text-sm text-zinc-400">for {email}</p>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Invite Link */}
-                            <div>
-                                <label className="text-xs font-medium text-zinc-400 uppercase mb-2 block tracking-wider">
-                                    Invitation Link
-                                </label>
-                                <div className="relative">
-                                    <LinkIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
-                                    <input
-                                        type="text"
-                                        value={inviteLink}
-                                        readOnly
-                                        className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-24 py-3 text-white text-sm"
-                                    />
-                                    <button
-                                        onClick={handleCopyLink}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1.5 rounded-lg bg-primary-500/20 text-primary-400 hover:bg-primary-500/30 transition-colors flex items-center gap-1.5 text-sm font-medium"
-                                    >
-                                        {copied ? (
-                                            <>
-                                                <Check size={14} />
-                                                Copied
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Copy size={14} />
-                                                Copy
-                                            </>
-                                        )}
-                                    </button>
-                                </div>
-                                <p className="text-xs text-zinc-500 mt-2">
-                                    Share this link with your client. They can view the project or create an account.
-                                </p>
-                            </div>
-
-                            {/* Close Button */}
-                            <button
-                                onClick={handleClose}
-                                className="w-full py-3 rounded-xl bg-white/5 text-white font-medium hover:bg-white/10 transition-colors"
-                            >
-                                Done
-                            </button>
-                        </div>
-                    )}
-                </motion.div>
-            </div>
-        </AnimatePresence>
+                    {confirming && <div className="space-y-3 border-t border-white/10 pt-4">
+                        <p>{confirming === 'rotate' ? 'El enlace anterior dejará de funcionar. El chat se conservará.' : 'El cliente perderá el acceso por este enlace. El chat se conservará.'}</p>
+                        <button className={button} disabled={busy} onClick={() => manage(confirming)}>{busy ? 'Guardando…' : 'Confirmar'}</button>{' '}
+                        <button className={button} disabled={busy} onClick={() => setConfirming(null)}>Cancelar</button>
+                    </div>}
+                </> : <button className={button} disabled={busy} onClick={() => manage('create')}>{busy ? 'Creando…' : 'Crear enlace privado'}</button>)}
+            </section>
+        </div>
     )
 }
