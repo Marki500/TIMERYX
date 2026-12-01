@@ -112,7 +112,7 @@ export function InviteClientModal({ isOpen, onClose, projectId, projectName }: I
                         <div><h2 id="share-title" className="text-xl font-bold">Compartir proyecto</h2><p className="text-zinc-400">{projectName}</p></div>
                         <button className={button} onClick={onClose} disabled={busy} aria-label="Cerrar">✕</button>
                     </div>
-                    <p className="text-sm text-zinc-300">El cliente podrá ver los títulos, estados y fechas de las tareas y participar en el chat del proyecto con su nombre, sin crear una cuenta.</p>
+                    <p className="text-sm text-zinc-300">El cliente podrá ver los títulos, estados y fechas de las tareas seleccionadas, sus subtareas con sus descripciones y participar en el chat del proyecto con su nombre, sin crear una cuenta.</p>
                     <p className="text-sm text-amber-300">Cualquier persona con el enlace tendrá acceso a las tareas y al historial del chat. Comparte el enlace solo con tu cliente.</p>
                     {error && <p role="alert" className="text-red-400">{error}</p>}
                     {!ready && !error && <p>Cargando…</p>}

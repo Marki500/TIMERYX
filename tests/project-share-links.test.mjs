@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
+import { parsePastedSubtasks, serializeSubtasks, readSubtasks } from '../lib/utils/subtasks.ts'
 
 test('private links isolate projects and reject unauthorized reads and writes', async () => {
     const db = new PGlite()
@@ -49,9 +50,20 @@ test('private links isolate projects and reject unauthorized reads and writes', 
         await db.exec('GRANT SELECT, INSERT, UPDATE ON public.project_messages TO anon, authenticated')
         await db.exec(await readFile(new URL('../migrations/20261201_project_share_links.sql', import.meta.url), 'utf8'))
         await db.exec(await readFile(new URL('../migrations/20261201_select_shared_tasks.sql', import.meta.url), 'utf8'))
+        await db.exec(await readFile(new URL('../migrations/20261201_shared_subtasks.sql', import.meta.url), 'utf8'))
+        // Extraction agrees with the editor for old checklists and imported details.
+        const fixture = await readFile(new URL('./fixtures/subtareas-seo-ca.txt', import.meta.url), 'utf8')
+        const subtasks = parsePastedSubtasks(fixture).map((item, index) => ({ ...item, id: `test-${index}`, isCompleted: index === 0 }))
+        subtasks[0].description += '\nMés informació.\n\n- [ ] Forma part dels detalls.'
+        const description = serializeSubtasks('Nota interna secreta', subtasks)
+        for (const value of [null, '', 'Nota interna secreta', description, description.replace(/\n/g, '\r\n'), 'Notes\n\n---SUBTASKS---\n- [X] Fet\n- [ ] Pendent']) {
+            const actual = (await db.query('SELECT public.shared_task_subtasks($1) AS subtasks', [value])).rows[0].subtasks
+            assert.deepEqual(actual, readSubtasks(value || '').subtasks.map(({ id, ...item }) => item))
+        }
         const visibleId = (await db.query('SELECT id FROM public.tasks WHERE project_id = $1', [project])).rows[0].id
         const otherId = (await db.query('SELECT id FROM public.tasks WHERE project_id = $1', [other])).rows[0].id
-        await db.query('INSERT INTO public.tasks(project_id, title, status) VALUES ($1, $2, $3)', [project, 'Tarea interna oculta', 'todo'])
+        await db.query('UPDATE public.tasks SET description = $1 WHERE id = $2', [description, visibleId])
+        await db.query('INSERT INTO public.tasks(project_id, title, status, description) VALUES ($1, $2, $3, $4)', [project, 'Tarea interna oculta', 'todo', 'Privado\n\n---SUBTASKS---\n- [ ] Subtarea secreta'])
 
         await asRole('authenticated', admin)
         await db.query('INSERT INTO public.project_share_links(project_id, token) VALUES ($1, $2)', [project, token])
@@ -76,6 +88,11 @@ test('private links isolate projects and reject unauthorized reads and writes', 
         assert.equal(shared.tasks.length, 1)
         assert.equal(shared.tasks[0].title, 'Tarea visible')
         assert.equal('description' in shared.tasks[0], false)
+        assert.deepEqual(shared.tasks[0].subtasks, subtasks.map(({ id, ...item }) => item))
+        assert.equal(shared.tasks[0].subtasks.length, 15)
+        assert.equal(JSON.stringify(shared).includes('Nota interna secreta'), false)
+        assert.equal(JSON.stringify(shared).includes('Subtarea secreta'), false)
+        await assert.rejects(db.query('SELECT public.shared_task_subtasks($1)', [description]), /permission denied/)
         assert.equal(shared.messages[0].author, 'Equipo')
         assert.equal('user_id' in shared.messages[0], false)
         assert.equal((await db.query('SELECT * FROM public.project_messages')).rows.length, 0)

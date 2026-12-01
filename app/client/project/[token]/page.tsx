@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { SharedSubtasks } from '@/components/tasks/SharedSubtasks'
+import type { Subtask } from '@/lib/utils/subtasks'
 
 type SharedProject = {
     name: string
-    tasks: { id: string; title: string; status: string; due_date: string | null }[]
+    tasks: { id: string; title: string; status: string; due_date: string | null; subtasks?: Omit<Subtask, 'id'>[] }[]
     messages: { id: string; author: string; message: string; created_at: string; is_guest: boolean; is_edited: boolean }[]
 }
 
@@ -81,11 +83,14 @@ export default function ClientProjectView() {
                     <section className="space-y-3" aria-labelledby="tasks-title">
                         <h2 id="tasks-title" className="text-xl font-semibold">Tareas</h2>
                         {!project.tasks.length && <p className="text-zinc-400">Todavía no hay tareas compartidas contigo.</p>}
-                        {project.tasks.map(task => <article key={task.id} className="rounded-xl border border-white/10 bg-white/5 p-4 flex flex-wrap justify-between gap-3">
-                            <h3 className="font-medium break-words min-w-0">{task.title}</h3>
-                            <div className="text-sm text-zinc-400">{({ done: 'Completada', in_progress: 'En curso', todo: 'Pendiente', backlog: 'Por planificar', review: 'En revisión', cancelled: 'Cancelada' } as Record<string, string>)[task.status] || task.status}
-                                {task.due_date && <span> · Fecha: {new Date(task.due_date).toLocaleDateString('es-ES')}</span>}
+                        {project.tasks.map(task => <article key={task.id} className="rounded-xl border border-white/10 bg-white/5 p-4">
+                            <div className="flex flex-wrap justify-between gap-3">
+                                <h3 className="font-medium break-words min-w-0">{task.title}</h3>
+                                <div className="text-sm text-zinc-400">{({ done: 'Completada', in_progress: 'En curso', todo: 'Pendiente', backlog: 'Por planificar', review: 'En revisión', cancelled: 'Cancelada' } as Record<string, string>)[task.status] || task.status}
+                                    {task.due_date && <span> · Fecha: {new Date(task.due_date).toLocaleDateString('es-ES')}</span>}
+                                </div>
                             </div>
+                            <SharedSubtasks subtasks={task.subtasks} />
                         </article>)}
                     </section>
                     <section className="space-y-4 rounded-2xl border border-white/10 p-4 md:p-6" aria-labelledby="chat-title">

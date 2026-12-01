@@ -153,6 +153,10 @@ and save/reopen compatibility (Node.js with native TypeScript support).
 Apply `migrations/20261201_project_share_links.sql` in the Supabase SQL editor after
 `migrations/create_project_clients.sql` and `migrations/create_project_messages.sql`.
 Then apply `migrations/20261201_select_shared_tasks.sql` to enable task selection.
+Apply `migrations/20261201_shared_subtasks.sql` after that to display subtasks,
+their descriptions and completion states in the client view. Sharing a task
+includes all its subtasks; the parent task's internal description stays private.
+Existing links and selections are preserved by this migration.
 Existing and new links initially share no tasks. In **Compartir proyecto**, check
 the tasks to share and press **Guardar tareas compartidas** (or create the link
 with the selected tasks). Newly created tasks stay hidden until explicitly selected.

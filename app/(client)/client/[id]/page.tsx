@@ -5,10 +5,13 @@ import { useParams, useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Clock, CheckCircle2, Circle, AlertCircle, Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { SharedSubtasks } from '@/components/tasks/SharedSubtasks'
+import { readSubtasks } from '@/lib/utils/subtasks'
 import { formatDuration } from '@/lib/utils/formatDuration'
 import { ProjectChat } from '@/components/chat/ProjectChat'
 
 type Task = {
+    description?: string | null
     id: string
     title: string
     status: 'todo' | 'in_progress' | 'done'
@@ -236,6 +239,7 @@ export default function ClientProjectDetailPage() {
                                         </div>
                                     )}
                                 </div>
+                                <SharedSubtasks subtasks={readSubtasks(task.description || '').subtasks} />
                             </motion.div>
                         ))}
                     </div>
