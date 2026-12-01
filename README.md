@@ -136,6 +136,18 @@ npm run build
 
 ## Database Schema
 
+### Paste a list of subtasks
+
+When creating or editing a task, choose **Pegar lista de subtareas**, paste one
+item per line, then select **Revisar subtareas**. The first sentence becomes the
+title and the rest becomes the description. Bullets, numbering and trailing
+backslashes are removed. Review/edit the items, select **Crear N subtareas**,
+then save the parent task. Imported subtasks are appended to existing ones.
+No database migration is needed; legacy checklists and completion states are
+preserved. An example with 15 Catalan items is in
+`tests/fixtures/subtareas-seo-ca.txt`. Run `npm run test:subtasks` to verify parsing
+and save/reopen compatibility (Node.js with native TypeScript support).
+
 ### Private client links (no account required)
 
 Apply `migrations/20261201_project_share_links.sql` in the Supabase SQL editor after

@@ -1,0 +1,15 @@
+Revisar el web i els informes de Google. Comprovar que els canvis anteriors s’han aplicat, veure si Google ja els reflecteix i detectar si han aparegut errors nous.
+Comprovar les 30 adreces que Google marcava com a «pàgina no trobada». Veure quines encara donen error i quines ja funcionen.
+Actualitzar tres adreces antigues. Fer que una adreça antiga de projecte i dues pàgines d’ocupació portin directament a la pàgina actual en el seu idioma.
+Actualitzar les portades al mapa del web. Indicar a Google les adreces actuals de les portades en castellà i francès.
+Millorar l’accés a les fitxes de projectes. Fer que el títol de cada targeta porti a la seva fitxa i que també s’hi pugui accedir amb el teclat.
+Connectar els articles amb els projectes. Afegir enllaços perquè qui llegeix un article sobre naus industrials o logística pugui veure les obres relacionades.
+Millorar els resums de Naus industrials i Logística. Preparar un text breu per a cada categoria i idioma que Google pugui mostrar als resultats de cerca.
+Revisar els avisos legals i la portada francesa. Comprovar que als avisos hi consta l’adreça correcta del web i que el fragment detectat a la portada està en francès.
+Facilitar el retorn al llistat de projectes. Afegir a les categories en castellà i francès el camí de navegació que ja es mostra en català.
+Simplificar dues adreces antigues. Fer que portin a la pàgina actual sense passar per diverses adreces intermèdies.
+Provar el web en mòbil. Mesurar quant triga a carregar i comprovar que el menú, el canvi d’idioma, els llistats i les descàrregues funcionen bé.
+Donar un títol clar al canal de comunicacions. Fer que els visitants identifiquin de seguida la pàgina en qualsevol dels tres idiomes.
+Revisar les fitxes d’obra retirades. Confirmar amb l’empresa si alguna obra s’ha tornat a publicar amb un altre nom per dirigir els visitants a la fitxa actual.
+Revisar les dades de contacte fora del web. Comprovar que el nom, el telèfon, l’adreça i el web coincideixen a les fitxes de Google, Bing i els directoris del sector.
+Ampliar la introducció de Naus industrials. Explicar què ofereix Planas, com adapta les solucions a cada obra i què pot veure el visitant al llistat de projectes.

@@ -3,12 +3,14 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { X, Calendar as CalendarIcon, Flag, Tag, Clock, Plus, Check } from 'lucide-react'
+import { X, Calendar as CalendarIcon, Flag, Tag, Clock } from 'lucide-react'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { useUserStore } from '@/stores/useUserStore'
 import { useProjectStore } from '@/stores/useProjectStore'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
+import { SubtasksEditor } from '@/components/tasks/SubtasksEditor'
+import { serializeSubtasks, type Subtask } from '@/lib/utils/subtasks'
 
 interface CreateTaskDialogProps {
     isOpen?: boolean
@@ -34,7 +36,7 @@ export function CreateTaskDialog(props: CreateTaskDialogProps) {
     const [description, setDescription] = useState('')
     const [priority, setPriority] = useState<'low' | 'medium' | 'high' | 'urgent'>('medium')
     const [status, setStatus] = useState<'backlog' | 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled'>('todo')
-    const [subtasks, setSubtasks] = useState<{ id: string; text: string; isCompleted: boolean }[]>([])
+    const [subtasks, setSubtasks] = useState<Subtask[]>([])
     const [dueDate, setDueDate] = useState('')
     const [selectedProjectId, setSelectedProjectId] = useState<string>('') // New state
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -121,9 +123,7 @@ export function CreateTaskDialog(props: CreateTaskDialogProps) {
                 }
             }
 
-            const finalDesc = subtasks.length > 0
-                ? `${description}\n\n---SUBTASKS---\n${subtasks.map(st => `- [${st.isCompleted ? 'x' : ' '}] ${st.text}`).join('\n')}`
-                : description
+            const finalDesc = serializeSubtasks(description, subtasks)
 
             await createTask({
                 title,
@@ -137,6 +137,7 @@ export function CreateTaskDialog(props: CreateTaskDialogProps) {
             onClose()
             setTitle('')
             setDescription('')
+            setSubtasks([])
             setPriority('medium')
             setSelectedProjectId('')
         } catch (error) {
@@ -163,7 +164,7 @@ export function CreateTaskDialog(props: CreateTaskDialogProps) {
                         initial={{ opacity: 0, scale: 0.95, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                        className="relative w-full max-w-lg bg-[#0F0F0F] border border-white/10 rounded-3xl shadow-2xl shadow-black/80 z-10 ring-1 ring-white/5"
+                        className="relative w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-[#0F0F0F] border border-white/10 rounded-3xl shadow-2xl shadow-black/80 z-10 ring-1 ring-white/5"
                     >
                         <div className="absolute inset-0 bg-gradient-to-br from-white/[0.03] to-transparent pointer-events-none rounded-3xl" />
 
@@ -195,60 +196,7 @@ export function CreateTaskDialog(props: CreateTaskDialogProps) {
                                     />
                                 </div>
 
-                                {/* Subtasks UI */}
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between text-zinc-400">
-                                        <span className="text-sm font-medium">Subtasks</span>
-                                        <button 
-                                            type="button" 
-                                            onClick={() => setSubtasks([...subtasks, { id: Date.now().toString(), text: '', isCompleted: false }])}
-                                            className="text-xs flex items-center gap-1 hover:text-white transition-colors"
-                                        >
-                                            <Plus size={14} /> Add Subtask
-                                        </button>
-                                    </div>
-                                    {subtasks.length > 0 && (
-                                        <div className="space-y-2 max-h-40 overflow-y-auto pr-2 custom-scrollbar">
-                                            {subtasks.map((st, i) => (
-                                                <div key={st.id} className="flex items-start gap-2 group">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const newSt = [...subtasks]
-                                                            newSt[i].isCompleted = !newSt[i].isCompleted
-                                                            setSubtasks(newSt)
-                                                        }}
-                                                        className={cn("mt-1 shrink-0 w-4 h-4 rounded-sm border flex items-center justify-center transition-colors",
-                                                            st.isCompleted ? "bg-primary-500 border-primary-500 text-white" : "border-zinc-600 hover:border-zinc-400"
-                                                        )}
-                                                    >
-                                                        {st.isCompleted && <Check size={12} strokeWidth={3} />}
-                                                    </button>
-                                                    <input
-                                                        type="text"
-                                                        value={st.text}
-                                                        onChange={(e) => {
-                                                            const newSt = [...subtasks]
-                                                            newSt[i].text = e.target.value
-                                                            setSubtasks(newSt)
-                                                        }}
-                                                        placeholder="Subtask description..."
-                                                        className={cn("flex-1 bg-transparent text-sm focus:outline-none transition-colors",
-                                                            st.isCompleted ? "text-zinc-500 line-through" : "text-zinc-300"
-                                                        )}
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSubtasks(subtasks.filter((_, idx) => idx !== i))}
-                                                        className="opacity-0 group-hover:opacity-100 text-zinc-500 hover:text-red-400 transition-all p-1"
-                                                    >
-                                                        <X size={14} />
-                                                    </button>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
+                                <SubtasksEditor subtasks={subtasks} onChange={setSubtasks} disabled={isSubmitting} />
 
                                 <div className="flex flex-wrap gap-3 pt-2">
                                     {/* Project Selector */}

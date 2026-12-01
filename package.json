@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "type-check": "tsc --noEmit",
-    "test:share-links": "node --test tests/project-share-links.test.mjs"
+    "test:share-links": "node --test tests/project-share-links.test.mjs",
+    "test:subtasks": "node --test tests/subtasks.test.mjs"
   },
   "dependencies": {
     "@ducanh2912/next-pwa": "^10.2.9",

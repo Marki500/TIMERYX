@@ -1,0 +1,53 @@
+export interface Subtask {
+    id: string
+    text: string
+    description?: string
+    isCompleted: boolean
+}
+
+const marker = '\n\n---SUBTASKS---\n'
+
+/** Each non-empty line is an item; its first sentence is the editable title. */
+export function parsePastedSubtasks(input: string): Omit<Subtask, 'id'>[] {
+    return input.replace(/\r\n?/g, '\n').replace(/\\[ \t]*(?=\n|$)/g, '')
+        .split('\n').map(line => line.trim()).filter(Boolean)
+        .filter(line => !/^(?:[-*+•]|\d+[.)]|(?:[-*+•]\s+)?\[[ xX]\])$/.test(line))
+        .map(line => {
+            const isCompleted = /^(?:[-*+•]\s+)?\[[xX]\]\s+/.test(line)
+            const text = line.replace(/^(?:[-*+•]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+|\[[ xX]\]\s+)/, '').trim()
+            const sentence = text.match(/^(.+?[.!?])\s+([\s\S]+)$/)
+            return { text: sentence ? sentence[1] : text, description: sentence ? sentence[2] : '', isCompleted }
+        }).filter(item => item.text.length > 0)
+}
+
+/** Preserve the existing checklist format; indented lines hold optional details. */
+export function serializeSubtasks(description: string, subtasks: Subtask[]): string {
+    const items = subtasks.filter(item => item.text.trim())
+    if (!items.length) return description
+    return description + marker + items.map(item => {
+        const title = item.text.trim().replace(/\r?\n/g, ' ')
+        const details = item.description?.trim().replace(/\r\n?/g, '\n')
+        return `- [${item.isCompleted ? 'x' : ' '}] ${title}` +
+            (details ? '\n' + details.split('\n').map(line => `  ${line}`).join('\n') : '')
+    }).join('\n')
+}
+
+export function readSubtasks(value: string): { description: string; subtasks: Subtask[] } {
+    const normalized = value.replace(/\r\n?/g, '\n')
+    const index = normalized.indexOf(marker)
+    if (index < 0) return { description: value, subtasks: [] }
+    const subtasks: Subtask[] = []
+    for (const line of normalized.slice(index + marker.length).split('\n')) {
+        const match = line.match(/^- \[([xX ])\] ?(.*)$/)
+        if (match) {
+            subtasks.push({ id: `saved-${subtasks.length}`, text: match[2], description: '', isCompleted: match[1].toLowerCase() === 'x' })
+        } else if (line.startsWith('  ') && subtasks.length) {
+            const previous = subtasks[subtasks.length - 1]
+            previous.description += (previous.description ? '\n' : '') + line.slice(2)
+        } else if (line.trim()) {
+            // Retain legacy entries that were stored without checklist syntax.
+            subtasks.push({ id: `saved-${subtasks.length}`, text: line, description: '', isCompleted: false })
+        }
+    }
+    return { description: normalized.slice(0, index), subtasks }
+}
