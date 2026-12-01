@@ -140,12 +140,16 @@ npm run build
 
 Apply `migrations/20261201_project_share_links.sql` in the Supabase SQL editor after
 `migrations/create_project_clients.sql` and `migrations/create_project_messages.sql`.
+Then apply `migrations/20261201_select_shared_tasks.sql` to enable task selection.
+Existing and new links initially share no tasks. In **Compartir proyecto**, check
+the tasks to share and press **Guardar tareas compartidas** (or create the link
+with the selected tasks). Newly created tasks stay hidden until explicitly selected.
 The migration runs in a transaction. It creates a separate link table and two
 token-checked RPC functions, and allows named guest messages in the existing chat.
 
 Project admins can open **Compartir proyecto**, create and copy a private link,
 preview the client view, rotate the link or disable it. The client can read all
-task titles, statuses and due dates, plus the latest 100 project chat messages,
+selected task titles, statuses and due dates, plus the latest 100 project chat messages,
 and send messages with a name without registering. The name is not verified.
 The guest view refreshes every five seconds; the team receives messages in its
 existing project chat. Rotation and disabling preserve chat history and invalidate

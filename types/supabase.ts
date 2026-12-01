@@ -233,9 +233,9 @@ export interface Database {
                 Relationships: EmptyRelationships
             }
             project_share_links: {
-                Row: { project_id: string; token: string; created_at: string }
-                Insert: { project_id: string; token?: string; created_at?: string }
-                Update: { token?: string }
+                Row: { project_id: string; token: string; created_at: string; visible_task_ids: string[] }
+                Insert: { project_id: string; token?: string; created_at?: string; visible_task_ids?: string[] }
+                Update: { token?: string; visible_task_ids?: string[] }
                 Relationships: EmptyRelationships
             }
             project_clients: {

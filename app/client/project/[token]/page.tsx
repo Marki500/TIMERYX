@@ -80,7 +80,7 @@ export default function ClientProjectView() {
                     </header>
                     <section className="space-y-3" aria-labelledby="tasks-title">
                         <h2 id="tasks-title" className="text-xl font-semibold">Tareas</h2>
-                        {!project.tasks.length && <p className="text-zinc-400">Todavía no hay tareas.</p>}
+                        {!project.tasks.length && <p className="text-zinc-400">Todavía no hay tareas compartidas contigo.</p>}
                         {project.tasks.map(task => <article key={task.id} className="rounded-xl border border-white/10 bg-white/5 p-4 flex flex-wrap justify-between gap-3">
                             <h3 className="font-medium break-words min-w-0">{task.title}</h3>
                             <div className="text-sm text-zinc-400">{({ done: 'Completada', in_progress: 'En curso', todo: 'Pendiente', backlog: 'Por planificar', review: 'En revisión', cancelled: 'Cancelada' } as Record<string, string>)[task.status] || task.status}

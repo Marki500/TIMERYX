@@ -48,15 +48,22 @@ test('private links isolate projects and reject unauthorized reads and writes', 
         await db.exec(messagesMigration.replace('ALTER PUBLICATION supabase_realtime ADD TABLE project_messages;', ''))
         await db.exec('GRANT SELECT, INSERT, UPDATE ON public.project_messages TO anon, authenticated')
         await db.exec(await readFile(new URL('../migrations/20261201_project_share_links.sql', import.meta.url), 'utf8'))
+        await db.exec(await readFile(new URL('../migrations/20261201_select_shared_tasks.sql', import.meta.url), 'utf8'))
+        const visibleId = (await db.query('SELECT id FROM public.tasks WHERE project_id = $1', [project])).rows[0].id
+        const otherId = (await db.query('SELECT id FROM public.tasks WHERE project_id = $1', [other])).rows[0].id
+        await db.query('INSERT INTO public.tasks(project_id, title, status) VALUES ($1, $2, $3)', [project, 'Tarea interna oculta', 'todo'])
 
         await asRole('authenticated', admin)
         await db.query('INSERT INTO public.project_share_links(project_id, token) VALUES ($1, $2)', [project, token])
+        assert.equal((await rpc()).tasks.length, 0, 'new links share no tasks by default')
+        await db.query('UPDATE public.project_share_links SET visible_task_ids = $1::uuid[] WHERE project_id = $2', [[visibleId, otherId], project])
         await db.query('INSERT INTO public.project_messages(project_id, user_id, message) VALUES ($1, $2, $3)', [project, admin, 'Hola desde el equipo'])
 
         await asRole('authenticated', member)
         assert.equal((await db.query('SELECT * FROM public.project_share_links')).rows.length, 0)
         await assert.rejects(db.query('INSERT INTO public.project_share_links(project_id) VALUES ($1)', [other]), /row-level security/)
         assert.equal((await db.query('UPDATE public.project_share_links SET token = $1 RETURNING *', [replacement])).rows.length, 0)
+        assert.equal((await db.query("UPDATE public.project_share_links SET visible_task_ids = '{}'::uuid[] RETURNING *")).rows.length, 0)
         assert.equal((await db.query('DELETE FROM public.project_share_links RETURNING *')).rows.length, 0)
         await assert.rejects(db.query('INSERT INTO public.project_messages(project_id, user_id, message) VALUES ($1, $2, $3)', [project, admin, 'Suplantación']), /row-level security/)
 
@@ -85,11 +92,18 @@ test('private links isolate projects and reject unauthorized reads and writes', 
 
         await asRole('authenticated', admin)
         assert.ok((await db.query('SELECT * FROM public.project_messages')).rows.some(m => m.guest_name === 'Cliente'))
+        await db.query("UPDATE public.project_share_links SET visible_task_ids = '{}'::uuid[] WHERE project_id = $1", [project])
+        await asRole('anon')
+        assert.equal((await rpc()).tasks.length, 0, 'deselecting tasks removes them from the public response')
+        assert.equal((await rpc()).messages.length, 2, 'chat is preserved without visible tasks')
+        await asRole('authenticated', admin)
+        await db.query('UPDATE public.project_share_links SET visible_task_ids = $1::uuid[] WHERE project_id = $2', [[visibleId], project])
         await db.query('UPDATE public.project_share_links SET token = $1 WHERE project_id = $2', [replacement, project])
         await asRole('anon')
         await assert.rejects(rpc(), /Enlace desactivado/)
         await assert.rejects(db.query('SELECT public.send_shared_project_message($1, $2, $3)', [token, 'Cliente', 'Enlace antiguo']), /Enlace desactivado/)
         assert.equal((await rpc(replacement)).messages.length, 2)
+        assert.equal((await rpc(replacement)).tasks[0].id, visibleId, 'rotation preserves the task selection')
 
         await asRole('authenticated', admin)
         await db.query('DELETE FROM public.project_share_links WHERE project_id = $1', [project])
