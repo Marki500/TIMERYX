@@ -28,7 +28,7 @@ export function InviteClientModal({ isOpen, onClose, projectId, projectName }: I
     useEffect(() => {
         if (!isOpen) return
         let active = true
-        setOrigin(window.location.origin)
+        setOrigin(process.env.NEXT_PUBLIC_CLIENT_PORTAL_URL?.trim().replace(/\/+$/, '') || window.location.origin)
         setToken(null)
         setReady(false)
         setError('')

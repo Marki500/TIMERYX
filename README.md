@@ -61,6 +61,14 @@ npm run dev
 
 6. Open [http://localhost:3000](http://localhost:3000)
 
+### Custom domain for shared projects
+
+1. Add your client domain to the Timeryx deployment as an additional domain. Apply the DNS records provided by your hosting provider and wait for HTTPS to become active. Serve the app directly on this domain so it stays in the client's address bar.
+2. Set `NEXT_PUBLIC_CLIENT_PORTAL_URL=https://portal.example.com` in your production build environment. Use the domain's HTTPS origin without a path.
+3. Rebuild and deploy Timeryx. Copy the link from **Compartir proyecto** and open it in a private browser window to verify the project loads at the new domain.
+
+With the variable unset, the share dialog uses the dashboard's current origin. The setting applies to `/client/project/` links and reuses their existing tokens.
+
 ## Project Structure
 
 ```
