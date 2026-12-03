@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { parsePastedSubtasks, serializeSubtasks, readSubtasks } from '../lib/utils/subtasks.ts'
+import { parsePastedSubtasks, serializeSubtasks, readSubtasks, setSubtaskCompletion } from '../lib/utils/subtasks.ts'
 
 test('the supplied Catalan list produces 15 subtasks without losing any text', async () => {
-    const text = await readFile(new URL('./fixtures/subtareas-seo-ca.txt', import.meta.url), 'utf8')
+    const text = (await readFile(new URL('./fixtures/subtareas-seo-ca.txt', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
     const items = parsePastedSubtasks(text)
     assert.equal(items.length, 15)
     assert.equal(items[0].text, 'Revisar el web i els informes de Google.')
@@ -50,4 +50,15 @@ test('imported details and manual edits persist through save and reopen', async 
     assert.deepEqual(parsed.subtasks.map(({ id, ...item }) => item), all.map(({ id, ...item }) => item))
     assert.equal(serializeSubtasks(parsed.description, parsed.subtasks), saved)
     assert.equal(serializeSubtasks('Original', [{ id: 'blank', text: ' ', isCompleted: false }]), 'Original')
+})
+
+test('marking subtasks changes only the selected entry and accepts legacy lists', () => {
+    const saved = 'Tasca\r\n\r\n---SUBTASKS---\r\n- [ ] Primer\r\n  - [ ] Apunt\r\n\r\nSegon\r\n- [X] Tercer'
+    const selected = setSubtaskCompletion(saved, 'saved-1', true)
+    assert.equal(selected, saved.replace('\r\nSegon', '\r\n- [x] Segon'))
+    assert.deepEqual(readSubtasks(selected).subtasks.map(item => item.isCompleted), [false, true, true])
+    assert.equal(setSubtaskCompletion(selected, 'saved-2', false), selected.replace('[X] Tercer', '[ ] Tercer'))
+    assert.equal(setSubtaskCompletion(saved, 'saved-0', false), saved)
+    assert.equal(setSubtaskCompletion(saved, 'saved-3', true), null)
+    assert.equal(setSubtaskCompletion('Notes\r\n---SUBTASKS---\r\n- [ ] Example', 'saved-0', true), null)
 })

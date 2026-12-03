@@ -18,6 +18,7 @@ import {
 import { ChevronLeft, ChevronRight, Clock, MoreHorizontal } from 'lucide-react'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { cn } from '@/lib/utils'
+import { TaskSubtasksTrigger } from './TaskSubtasks'
 
 interface TaskCalendarProps {
     onDateClick?: (date: Date) => void
@@ -135,7 +136,7 @@ export function TaskCalendar({ onDateClick }: TaskCalendarProps) {
                                                                 : "bg-blue-500/10 text-blue-300 border-blue-500/20"
                                                     )}
                                                 >
-                                                    {task.title}
+                                                    <TaskSubtasksTrigger task={task} compact />
                                                 </motion.div>
                                             ))}
                                             {dayTasks.length > 3 && (

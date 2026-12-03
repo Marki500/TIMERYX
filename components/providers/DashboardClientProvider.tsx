@@ -12,6 +12,7 @@ import { ToastContainer } from '@/components/ui/ToastContainer'
 import { FloatingDock } from '@/components/layout/FloatingDock'
 import { ActiveTimer } from '@/components/timer/ActiveTimer'
 import { CreateTaskDialog } from '@/components/tasks/CreateTaskDialog'
+import { TaskSubtasksDialog } from '@/components/tasks/TaskSubtasks'
 import { createClient } from '@/lib/supabase/client'
 
 export function DashboardClientProvider({
@@ -122,6 +123,7 @@ export function DashboardClientProvider({
 
             {/* Global Modals */}
             <CreateTaskDialog />
+            <TaskSubtasksDialog />
 
             {/* Toast Notifications */}
             <ToastContainer />

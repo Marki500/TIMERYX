@@ -6,6 +6,8 @@ export interface Subtask {
 }
 
 const marker = '\n\n---SUBTASKS---\n'
+const storedMarker = /(?:\r\n|\n|\r(?!\n)){2}---SUBTASKS---(?:\r\n|\n|\r)/
+const checklistLine = /^- \[([xX ])\] ?(.*)$/
 
 /** Each non-empty line is an item; its first sentence is the editable title. */
 export function parsePastedSubtasks(input: string): Omit<Subtask, 'id'>[] {
@@ -38,7 +40,7 @@ export function readSubtasks(value: string): { description: string; subtasks: Su
     if (index < 0) return { description: value, subtasks: [] }
     const subtasks: Subtask[] = []
     for (const line of normalized.slice(index + marker.length).split('\n')) {
-        const match = line.match(/^- \[([xX ])\] ?(.*)$/)
+        const match = line.match(checklistLine)
         if (match) {
             subtasks.push({ id: `saved-${subtasks.length}`, text: match[2], description: '', isCompleted: match[1].toLowerCase() === 'x' })
         } else if (line.startsWith('  ') && subtasks.length) {
@@ -50,4 +52,27 @@ export function readSubtasks(value: string): { description: string; subtasks: Su
         }
     }
     return { description: normalized.slice(0, index), subtasks }
+}
+
+/** Change only the selected item's marker, including in older plain-text lists. */
+export function setSubtaskCompletion(value: string, id: string, isCompleted: boolean): string | null {
+    const match = storedMarker.exec(value)
+    if (!match) return null
+
+    const start = match.index + match[0].length
+    const lines = value.slice(start).split(/(\r\n|\n|\r)/)
+    let itemIndex = 0
+    for (let index = 0; index < lines.length; index += 2) {
+        const line = lines[index]
+        const checkbox = checklistLine.exec(line)
+        if (!checkbox && (!line.trim() || (itemIndex > 0 && line.startsWith('  ')))) continue
+        if (`saved-${itemIndex++}` !== id) continue
+        if ((checkbox?.[1].toLowerCase() === 'x') === isCompleted) return value
+
+        lines[index] = checkbox
+            ? `${line.slice(0, 3)}${isCompleted ? 'x' : ' '}${line.slice(4)}`
+            : `- [x] ${line}`
+        return value.slice(0, start) + lines.join('')
+    }
+    return null
 }

@@ -6,6 +6,7 @@ import { MoreHorizontal, Play, CheckCircle2, Circle, AlertCircle, Edit2, Trash2,
 import { useTaskStore } from '@/stores/useTaskStore'
 import { useTimerStore } from '@/stores/useTimerStore'
 import { EditTaskDialog } from './EditTaskDialog'
+import { TaskSubtasksTrigger } from './TaskSubtasks'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ManualTimeDialog } from '@/components/timer/ManualTimeDialog'
 import { useProjectStore } from '@/stores/useProjectStore'
@@ -164,9 +165,7 @@ export function TaskTable() {
                                                 <button className="text-zinc-600 hover:text-primary-500 transition-colors">
                                                     <Circle size={18} />
                                                 </button>
-                                                <span className={cn(task.status === 'done' && "line-through text-zinc-500")}>
-                                                    {task.title}
-                                                </span>
+                                                <TaskSubtasksTrigger task={task} className={cn(task.status === 'done' && "line-through text-zinc-500")} />
                                             </div>
                                         </td>
                                         <td className="px-6 py-4">
@@ -273,7 +272,7 @@ export function TaskTable() {
                                         </button>
                                         <div>
                                             <h4 className={cn("font-medium text-white", task.status === 'done' && "line-through text-zinc-500")}>
-                                                {task.title}
+                                                <TaskSubtasksTrigger task={task} />
                                             </h4>
                                             {project && (
                                                 <div className="flex items-center gap-2 mt-1">

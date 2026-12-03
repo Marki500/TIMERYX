@@ -6,6 +6,7 @@ import { motion } from 'framer-motion'
 import { MoreHorizontal, Plus, Edit2 } from 'lucide-react'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { EditTaskDialog } from './EditTaskDialog'
+import { TaskSubtasksTrigger } from './TaskSubtasks'
 import { cn } from '@/lib/utils'
 import { Database } from '@/types/supabase'
 
@@ -143,7 +144,7 @@ function KanbanCard({ task, onEdit }: any) {
                 </button>
             </div>
 
-            <h4 className="text-zinc-200 font-medium text-sm mb-3">{task.title}</h4>
+            <h4 className="text-zinc-200 font-medium text-sm mb-3"><TaskSubtasksTrigger task={task} /></h4>
 
             {task.due_date && (
                 <div className="flex items-center gap-1.5 text-xs text-zinc-500">
