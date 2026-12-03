@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
+import { Moon, Sun } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { SharedSubtasks } from '@/components/tasks/SharedSubtasks'
 import type { Subtask } from '@/lib/utils/subtasks'
@@ -22,6 +23,19 @@ export default function ClientProjectView() {
     const [sendError, setSendError] = useState('')
     const [sending, setSending] = useState(false)
     const [loading, setLoading] = useState(true)
+    const [theme, setTheme] = useState<'dark' | 'light'>('dark')
+
+    useEffect(() => {
+        try {
+            if (localStorage.getItem('timeryx-client-theme') === 'light') setTheme('light')
+        } catch {}
+    }, [])
+
+    function toggleTheme() {
+        const nextTheme = theme === 'dark' ? 'light' : 'dark'
+        setTheme(nextTheme)
+        try { localStorage.setItem('timeryx-client-theme', nextTheme) } catch {}
+    }
 
     useEffect(() => {
         let active = true
@@ -69,46 +83,54 @@ export default function ClientProjectView() {
         finally { setSending(false) }
     }
 
-    const field = 'w-full rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-white'
+    const field = 'w-full rounded-xl border border-input bg-background px-4 py-3 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring'
+    const errorText = theme === 'dark' ? 'text-red-300' : 'text-red-800'
     const completed = project?.tasks.filter(t => t.status === 'done').length || 0
     return (
-        <main className="min-h-screen bg-zinc-950 text-white p-4 md:p-8">
+        <main lang="es" className={`${theme} min-h-screen bg-background text-foreground p-4 md:p-8`} style={{ colorScheme: theme }}>
             <div className="max-w-4xl mx-auto space-y-8">
-                {loading ? <p role="status">Cargando proyecto…</p> : error ? <p role="alert" className="rounded-xl bg-red-500/10 p-6 text-red-300">{error}</p> : project && <>
-                    <header className="space-y-3">
-                        <p className="text-sm text-zinc-400">Espacio del cliente · Acceso mediante enlace privado</p>
-                        <h1 className="text-3xl font-bold">{project.name}</h1>
-                        <p className="text-zinc-300">{completed} de {project.tasks.length} tareas completadas</p>
-                    </header>
+                <header className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1 basis-64 space-y-3">
+                        <p className="text-sm text-muted-foreground">Espacio del cliente · Acceso mediante enlace privado</p>
+                        {project && <>
+                            <h1 className="break-words text-3xl font-bold">{project.name}</h1>
+                            <p>{completed} de {project.tasks.length} tareas completadas</p>
+                        </>}
+                    </div>
+                    <button type="button" onClick={toggleTheme} className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm font-medium hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                        {theme === 'dark' ? <><Sun size={16} aria-hidden="true" /> Modo claro</> : <><Moon size={16} aria-hidden="true" /> Modo oscuro</>}
+                    </button>
+                </header>
+                {loading ? <p role="status">Cargando proyecto…</p> : error ? <p role="alert" className={`rounded-xl bg-red-500/10 p-6 ${errorText}`}>{error}</p> : project && <>
                     <section className="space-y-3" aria-labelledby="tasks-title">
                         <h2 id="tasks-title" className="text-xl font-semibold">Tareas</h2>
-                        {!project.tasks.length && <p className="text-zinc-400">Todavía no hay tareas compartidas contigo.</p>}
-                        {project.tasks.map(task => <article key={task.id} className="rounded-xl border border-white/10 bg-white/5 p-4">
+                        {!project.tasks.length && <p className="text-muted-foreground">Todavía no hay tareas compartidas contigo.</p>}
+                        {project.tasks.map(task => <article key={task.id} className="rounded-xl border border-border bg-card p-4">
                             <div className="flex flex-wrap justify-between gap-3">
                                 <h3 className="font-medium break-words min-w-0">{task.title}</h3>
-                                <div className="text-sm text-zinc-400">{({ done: 'Completada', in_progress: 'En curso', todo: 'Pendiente', backlog: 'Por planificar', review: 'En revisión', cancelled: 'Cancelada' } as Record<string, string>)[task.status] || task.status}
+                                <div className="text-sm text-muted-foreground">{({ done: 'Completada', in_progress: 'En curso', todo: 'Pendiente', backlog: 'Por planificar', review: 'En revisión', cancelled: 'Cancelada' } as Record<string, string>)[task.status] || task.status}
                                     {task.due_date && <span> · Fecha: {new Date(task.due_date).toLocaleDateString('es-ES')}</span>}
                                 </div>
                             </div>
-                            <SharedSubtasks subtasks={task.subtasks} />
+                            <SharedSubtasks subtasks={task.subtasks} light={theme === 'light'} />
                         </article>)}
                     </section>
-                    <section className="space-y-4 rounded-2xl border border-white/10 p-4 md:p-6" aria-labelledby="chat-title">
+                    <section className="space-y-4 rounded-2xl border border-border bg-card p-4 md:p-6" aria-labelledby="chat-title">
                         <h2 id="chat-title" className="text-xl font-semibold">Chat del proyecto</h2>
-                        <p className="text-sm text-zinc-400">Escribe tu nombre para conversar con el equipo. No necesitas una cuenta. Los nombres de visitantes no están verificados.</p>
+                        <p className="text-sm text-muted-foreground">Escribe tu nombre para conversar con el equipo. No necesitas una cuenta. Los nombres de visitantes no están verificados.</p>
                         <div className="max-h-[480px] overflow-y-auto space-y-3" role="log" aria-label="Mensajes del proyecto">
-                            {!project.messages.length && <p className="text-zinc-400">Todavía no hay mensajes. Inicia la conversación.</p>}
-                            {project.messages.map(msg => <article key={msg.id} className="rounded-xl bg-white/5 p-3">
-                                <div className="text-sm text-zinc-400 flex flex-wrap gap-2"><strong className="text-white">{msg.author}</strong><span>{msg.is_guest ? 'Visitante' : 'Usuario registrado'}</span><time dateTime={msg.created_at}>{new Date(msg.created_at).toLocaleString('es-ES')}</time></div>
+                            {!project.messages.length && <p className="text-muted-foreground">Todavía no hay mensajes. Inicia la conversación.</p>}
+                            {project.messages.map(msg => <article key={msg.id} className="rounded-xl bg-muted p-3">
+                                <div className="text-sm text-muted-foreground flex flex-wrap gap-2"><strong className="text-foreground">{msg.author}</strong><span>{msg.is_guest ? 'Visitante' : 'Usuario registrado'}</span><time dateTime={msg.created_at}>{new Date(msg.created_at).toLocaleString('es-ES')}</time></div>
                                 <p className="mt-1 whitespace-pre-wrap break-words">{msg.message}</p>
-                                {msg.is_edited && <span className="text-xs text-zinc-500">Editado</span>}
+                                {msg.is_edited && <span className="text-xs text-muted-foreground">Editado</span>}
                             </article>)}
                         </div>
                         <form onSubmit={send} className="space-y-3">
                             <label className="block text-sm">Tu nombre<input className={`${field} mt-1`} value={name} onChange={e => setName(e.target.value)} required maxLength={80} autoComplete="name" disabled={sending} /></label>
                             <label className="block text-sm">Mensaje<textarea className={`${field} mt-1`} value={message} onChange={e => setMessage(e.target.value)} required maxLength={4000} rows={3} disabled={sending} /></label>
-                            {sendError && <p role="alert" className="text-red-300">{sendError}</p>}
-                            <button type="submit" disabled={sending || !name.trim() || !message.trim()} className="rounded-xl bg-blue-600 px-6 py-3 font-semibold disabled:opacity-50">{sending ? 'Enviando…' : 'Enviar mensaje'}</button>
+                            {sendError && <p role="alert" className={errorText}>{sendError}</p>}
+                            <button type="submit" disabled={sending || !name.trim() || !message.trim()} className="rounded-xl bg-blue-700 px-6 py-3 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50">{sending ? 'Enviando…' : 'Enviar mensaje'}</button>
                         </form>
                     </section>
                 </>}

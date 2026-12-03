@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  :root, .light {
     --background: 210 40% 98%; /* Soft cool off-white for depth */
     --foreground: 222.2 84% 4.9%;
     --card: 0 0% 100%; /* Pure white cards */
