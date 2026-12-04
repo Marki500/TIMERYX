@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { format } from 'date-fns'
+import { stripSubtaskIds } from '@/lib/utils/subtasks'
 import type { ExportTimeEntry } from './types'
 
 const STATUS_LABELS: Record<string, string> = {
@@ -27,7 +28,7 @@ export function exportToPDF(entries: ExportTimeEntry[], filename: string = 'time
         const hours = Math.floor(durationSeconds / 3600)
         const minutes = Math.floor((durationSeconds % 3600) / 60)
         const durationFormatted = `${hours}h ${minutes}m`
-        const description = entry.task.description?.trim() ?? ''
+        const description = stripSubtaskIds(entry.task.description ?? '').trim()
 
         return [
             format(start, 'dd/MM/yyyy'),

@@ -44,8 +44,8 @@ export function TimerBar() {
                     <div className="flex flex-col">
                         <span className="text-xs text-zinc-400 font-medium">Tracking</span>
                         <span className="text-sm font-bold text-white leading-none overflow-hidden max-w-[150px] truncate">
-                            {/* We might need to join with Task title here if we had relationship, for now using description or Placeholder */}
                             {taskTitle || activeEntry.description || 'Untitled Task'}
+                            {taskTitle && activeEntry.subtask_id && activeEntry.description && ` · ${activeEntry.description}`}
                         </span>
                     </div>
                 </div>

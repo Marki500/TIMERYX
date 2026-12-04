@@ -27,12 +27,13 @@ test('private links isolate projects and reject unauthorized reads and writes', 
             GRANT USAGE ON SCHEMA public, auth TO anon, authenticated;
             CREATE TABLE auth.users (id uuid PRIMARY KEY);
             CREATE FUNCTION public.uuid_generate_v4() RETURNS uuid LANGUAGE sql AS $$ SELECT gen_random_uuid() $$;
-            CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text);
+            CREATE TABLE public.profiles (id uuid PRIMARY KEY, full_name text, active_timer_id uuid);
             CREATE TABLE public.projects (id uuid PRIMARY KEY, workspace_id uuid, name text, color text);
             CREATE TABLE public.workspace_members (workspace_id uuid, user_id uuid, role text);
             CREATE TABLE public.project_clients (project_id uuid, user_id uuid);
             CREATE TABLE public.tasks (id uuid DEFAULT gen_random_uuid(), project_id uuid, title text,
                 description text, status text, due_date timestamptz, created_at timestamptz DEFAULT now());
+            CREATE TABLE public.time_entries (task_id uuid, start_time timestamptz, end_time timestamptz);
             GRANT SELECT ON public.projects, public.workspace_members, public.project_clients TO authenticated, anon;
             ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
             CREATE POLICY fixture_member_projects ON public.projects FOR SELECT TO authenticated USING (true);
@@ -51,6 +52,7 @@ test('private links isolate projects and reject unauthorized reads and writes', 
         await db.exec(await readFile(new URL('../migrations/20261201_project_share_links.sql', import.meta.url), 'utf8'))
         await db.exec(await readFile(new URL('../migrations/20261201_select_shared_tasks.sql', import.meta.url), 'utf8'))
         await db.exec(await readFile(new URL('../migrations/20261201_shared_subtasks.sql', import.meta.url), 'utf8'))
+        await db.exec(await readFile(new URL('../migrations/20261204_subtask_timers.sql', import.meta.url), 'utf8'))
         // Extraction agrees with the editor for old checklists and imported details.
         const fixture = await readFile(new URL('./fixtures/subtareas-seo-ca.txt', import.meta.url), 'utf8')
         const subtasks = parsePastedSubtasks(fixture).map((item, index) => ({ ...item, id: `test-${index}`, isCompleted: index === 0 }))

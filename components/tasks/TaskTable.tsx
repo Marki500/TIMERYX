@@ -22,7 +22,7 @@ type Task = Database['public']['Tables']['tasks']['Row']
 export function TaskTable() {
     const { tasks, isLoading } = useTaskStore()
     const startTimer = useTimerStore(state => state.startTimer)
-    const activeEntry = useTimerStore(state => state.activeEntry)
+    const timerIsLoading = useTimerStore(state => state.isLoading)
     const { projects } = useProjectStore()
     const { currentWorkspace } = useUserStore()
     const [editingTask, setEditingTask] = useState<Task | null>(null)
@@ -143,11 +143,6 @@ export function TaskTable() {
                             animate="visible"
                         >
                             {filteredAndSortedTasks.map((task) => {
-                                const isTracking = activeEntry?.task_id === task.id
-                                const displayDuration = isTracking
-                                    ? (task.total_duration || 0) + (useTimerStore.getState().duration || 0)
-                                    : (task.total_duration || 0)
-
                                 const project = projects.find(p => p.id === task.project_id)
 
                                 return (
@@ -223,7 +218,8 @@ export function TaskTable() {
                                         <td className="px-6 py-4 text-right">
                                             <div className="flex items-center justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                                                 <button
-                                                    onClick={() => startTimer(task.id, task.title)}
+                                                    onClick={() => startTimer(task.id)}
+                                                    disabled={timerIsLoading}
                                                     className="p-2 rounded-lg bg-white/5 hover:bg-primary-500 hover:text-white transition-colors"
                                                     title="Start Timer"
                                                 >
@@ -324,7 +320,7 @@ export function TaskTable() {
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                        <button onClick={() => startTimer(task.id, task.title)} className="p-2 hover:bg-white/10 rounded-lg text-primary-400">
+                                        <button onClick={() => startTimer(task.id)} disabled={timerIsLoading} className="p-2 hover:bg-white/10 rounded-lg text-primary-400">
                                             <Play size={16} />
                                         </button>
                                         <button onClick={() => setEditingTask(task)} className="p-2 hover:bg-white/10 rounded-lg text-blue-400">

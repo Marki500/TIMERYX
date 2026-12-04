@@ -5,7 +5,7 @@ import { DndProvider } from 'react-dnd'
 import { HTML5Backend } from 'react-dnd-html5-backend'
 import { useUserStore } from '@/stores/useUserStore'
 import { useProjectStore } from '@/stores/useProjectStore'
-import { useTimerStore, registerTimerSyncCallbacks } from '@/stores/useTimerStore'
+import { useTimerStore, registerTimerRefresh } from '@/stores/useTimerStore'
 import { useTaskStore } from '@/stores/useTaskStore'
 import { useDashboardStore } from '@/stores/useDashboardStore'
 import { ToastContainer } from '@/components/ui/ToastContainer'
@@ -42,52 +42,39 @@ export function DashboardClientProvider({
         loadFromStorage()
     }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Sync timer side-effects: refresh tasks and dashboard when timer data changes
     useEffect(() => {
-        const unregister = registerTimerSyncCallbacks(
-            // onRefresh: called after stop/manual entry/duration change
-            () => {
-                const taskStore = useTaskStore.getState()
-                taskStore.fetchTasks(taskStore.currentProjectId || undefined)
-                useDashboardStore.getState().triggerRefresh()
-            },
-            // onTaskUpdate: optimistic duration update right after stop
-            (taskId, addedSeconds) => {
-                const taskStore = useTaskStore.getState()
-                const task = taskStore.tasks.find(t => t.id === taskId)
-                if (task) {
-                    taskStore.updateTask(taskId, {
-                        total_duration: (task.total_duration || 0) + addedSeconds
-                    })
-                }
-            }
-        )
-        return unregister
+        return registerTimerRefresh(refreshTaskTimes)
     }, [])
 
     // Realtime: sync timer when another device (e.g. mobile app) changes it
     useEffect(() => {
         const supabase = createClient()
-        let userId: string | null = null
+        let channel: ReturnType<typeof supabase.channel> | undefined
+        let disposed = false
 
         supabase.auth.getUser().then(({ data: { user } }) => {
-            if (!user) return
-            userId = user.id
+            if (!user || disposed) return
 
-            const channel = supabase
+            channel = supabase
                 .channel('timer-sync')
                 .on('postgres_changes', {
                     event: 'UPDATE',
                     schema: 'public',
                     table: 'profiles',
-                    filter: `id=eq.${userId}`,
-                }, () => {
-                    fetchActiveTimer()
+                    filter: `id=eq.${user.id}`,
+                }, async () => {
+                    if (useTimerStore.getState().isLoading) return
+                    const previousId = useTimerStore.getState().activeEntry?.id
+                    await fetchActiveTimer()
+                    if (!disposed && previousId !== useTimerStore.getState().activeEntry?.id) refreshTaskTimes()
                 })
                 .subscribe()
 
-            return () => { supabase.removeChannel(channel) }
         })
+        return () => {
+            disposed = true
+            if (channel) void supabase.removeChannel(channel)
+        }
     }, [fetchActiveTimer])
 
     // Hydrate store on mount with server data
@@ -129,4 +116,10 @@ export function DashboardClientProvider({
             <ToastContainer />
         </DndProvider>
     )
+}
+
+function refreshTaskTimes() {
+    const taskStore = useTaskStore.getState()
+    void taskStore.fetchTasks(taskStore.currentProjectId || undefined)
+    useDashboardStore.getState().triggerRefresh()
 }

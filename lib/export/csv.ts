@@ -1,4 +1,5 @@
 import { format } from 'date-fns'
+import { stripSubtaskIds } from '@/lib/utils/subtasks'
 import type { ExportTimeEntry } from './types'
 
 const STATUS_LABELS: Record<string, string> = {
@@ -20,7 +21,7 @@ export function exportToCSV(entries: ExportTimeEntry[], filename: string = 'time
             format(start, 'dd/MM/yyyy'),
             format(start, 'HH:mm'),
             entry.task.title,
-            entry.task.description || '-',
+            stripSubtaskIds(entry.task.description ?? '') || '-',
             entry.task.project?.name || '-',
             STATUS_LABELS[entry.task.status] || entry.task.status,
             durationHours

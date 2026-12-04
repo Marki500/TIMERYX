@@ -8,7 +8,7 @@ import { formatDurationShort } from '@/lib/utils/formatDuration'
 import { cn } from '@/lib/utils'
 
 export function ActiveTimer() {
-    const { activeEntry, taskTitle, duration, isPaused, pauseTimer, resumeTimer, stopTimer, tick } = useTimerStore()
+    const { activeEntry, taskTitle, duration, isPaused, isLoading, pauseTimer, resumeTimer, stopTimer, tick } = useTimerStore()
     const [isMinimized, setIsMinimized] = useState(false)
 
     // Tick every second
@@ -79,7 +79,7 @@ export function ActiveTimer() {
                             {/* Task title */}
                             <div>
                                 <h3 className="text-white font-medium text-sm line-clamp-2">
-                                    {taskTitle || 'Untitled Task'}
+                                    {taskTitle || 'Untitled Task'}{activeEntry.subtask_id && activeEntry.description && ` · ${activeEntry.description}`}
                                 </h3>
                             </div>
 
@@ -111,6 +111,7 @@ export function ActiveTimer() {
                                 )}
 
                                 <button
+                                    disabled={isLoading}
                                     onClick={() => {
                                         stopTimer()
                                     }}

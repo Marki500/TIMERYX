@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { format } from 'date-fns'
+import { stripSubtaskIds } from '@/lib/utils/subtasks'
 import type { ExportTimeEntry } from './types'
 
 interface TaskSummary {
@@ -39,7 +40,7 @@ function aggregate(entries: ExportTimeEntry[]) {
         const projectName = entry.task.project?.name || 'Sin Proyecto Asignado'
         const projectColor = entry.task.project?.color || '#71717a'
         const taskTitle = entry.task.title
-        const taskDescription = entry.task.description?.trim() || null
+        const taskDescription = stripSubtaskIds(entry.task.description ?? '').trim() || null
 
         if (!projectTotals[projectId]) {
             projectTotals[projectId] = {

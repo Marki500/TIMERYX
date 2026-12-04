@@ -19,34 +19,27 @@ interface TimerState {
     isPaused: boolean
     pausedAt: number | null
 
-    startTimer: (taskId: string, taskTitle: string, description?: string) => Promise<void>
-    stopTimer: () => Promise<void>
+    startTimer: (taskId: string, subtaskId?: string) => Promise<boolean>
+    stopTimer: () => Promise<boolean>
     pauseTimer: () => void
     resumeTimer: () => void
     fetchActiveTimer: () => Promise<void>
     tick: () => void
     loadFromStorage: () => Promise<void>
     addManualEntry: (taskId: string, durationSeconds: number, date: string) => Promise<void>
-    setTaskDuration: (taskId: string, newTotalSeconds: number, targetDate?: string) => Promise<void>
+    adjustTaskDuration: (taskId: string, differenceSeconds: number, targetDate?: string) => Promise<void>
 }
 
 const STORAGE_KEY = 'timeryx_active_timer'
 
 type RefreshCallback = () => void
-type TaskUpdateCallback = (taskId: string, addedSeconds: number) => void
-
 const refreshCallbacks = new Set<RefreshCallback>()
-const taskUpdateCallbacks = new Set<TaskUpdateCallback>()
+let activeTimerRequest = 0
 
-export function registerTimerSyncCallbacks(
-    onRefresh: RefreshCallback,
-    onTaskUpdate: TaskUpdateCallback
-) {
+export function registerTimerRefresh(onRefresh: RefreshCallback) {
     refreshCallbacks.add(onRefresh)
-    taskUpdateCallbacks.add(onTaskUpdate)
     return () => {
         refreshCallbacks.delete(onRefresh)
-        taskUpdateCallbacks.delete(onTaskUpdate)
     }
 }
 
@@ -72,111 +65,41 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         }
     },
 
-    startTimer: async (taskId, taskTitle, description) => {
-        const tempEntryId = `temp-${Date.now()}`
-        const now = new Date().toISOString()
-        const tempEntry: TimeEntry = {
-            id: tempEntryId,
-            task_id: taskId,
-            user_id: 'temp-user',
-            start_time: now,
-            end_time: null,
-            description: description ?? null,
-            is_manual: false,
-            created_at: now,
-            updated_at: now
-        }
-
-        set({
-            activeEntry: tempEntry,
-            taskTitle,
-            duration: 0,
-            isLoading: false,
-            isPaused: false,
-            pausedAt: null
-        })
-
-        const supabase = createClient()
-        const { error } = await supabase.rpc('start_timer', {
-            p_task_id: taskId,
-            p_description: description ?? null
-        })
-
-        if (error) {
+    startTimer: async (taskId, subtaskId) => {
+        if (get().isLoading) return false
+        set({ isLoading: true })
+        try {
+            const args = { p_task_id: taskId, p_description: null }
+            const { error } = await createClient().rpc('start_timer', subtaskId
+                ? { ...args, p_subtask_id: subtaskId }
+                : args)
+            if (error) throw error
+            await get().fetchActiveTimer()
+            refreshCallbacks.forEach(cb => cb())
+            return true
+        } catch (error) {
             console.error('Error starting timer:', error)
-            set({
-                activeEntry: null,
-                taskTitle: null,
-                duration: 0
-            })
-            return
-        }
-
-        await get().fetchActiveTimer()
-
-        if (typeof window !== 'undefined') {
-            const state = get()
-            localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                activeEntry: state.activeEntry,
-                taskTitle: state.taskTitle,
-                duration: state.duration,
-                isPaused: state.isPaused,
-                pausedAt: state.pausedAt
-            }))
+            return false
+        } finally {
+            set({ isLoading: false })
         }
     },
 
     stopTimer: async () => {
-        const previousState = {
-            activeEntry: get().activeEntry,
-            taskTitle: get().taskTitle,
-            duration: get().duration,
-            isPaused: get().isPaused,
-            pausedAt: get().pausedAt
-        }
-
-        set({
-            activeEntry: null,
-            taskTitle: null,
-            duration: 0,
-            isLoading: false,
-            isPaused: false,
-            pausedAt: null
-        })
-
-        if (typeof window !== 'undefined') {
-            localStorage.removeItem(STORAGE_KEY)
-        }
-
-        const taskId = previousState.activeEntry?.task_id
-        if (taskId) {
-            taskUpdateCallbacks.forEach(cb => cb(taskId, previousState.duration))
-        }
-
-        const supabase = createClient()
-        const { error } = await supabase.rpc('stop_timer')
-
-        if (error) {
-            console.error('Error stopping timer via RPC:', error)
-
-            set(previousState)
-            if (typeof window !== 'undefined') {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(previousState))
-            }
-
-            const { data: { user } } = await supabase.auth.getUser()
-            if (user) {
-                const { error: updateError } = await supabase
-                    .from('profiles')
-                    .update({ active_timer_id: null })
-                    .eq('id', user.id)
-
-                if (updateError) {
-                    console.error('Error clearing active_timer_id manually:', updateError)
-                }
-            }
-        } else {
+        if (get().isLoading) return false
+        set({ isLoading: true })
+        try {
+            const { error } = await createClient().rpc('stop_timer')
+            if (error) throw error
+            await get().fetchActiveTimer()
+            if (typeof window !== 'undefined') localStorage.removeItem(STORAGE_KEY)
             refreshCallbacks.forEach(cb => cb())
+            return true
+        } catch (error) {
+            console.error('Error stopping timer:', error)
+            return false
+        } finally {
+            set({ isLoading: false })
         }
     },
 
@@ -217,6 +140,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     },
 
     fetchActiveTimer: async () => {
+        const request = ++activeTimerRequest
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) return
@@ -228,20 +152,21 @@ export const useTimerStore = create<TimerState>((set, get) => ({
             .single<Pick<Profile, 'active_timer_id'>>()
 
         if (profileError || !profile?.active_timer_id) {
-            if (!profileError) {
-                set({ activeEntry: null, taskTitle: null, duration: 0 })
+            if (!profileError && request === activeTimerRequest) {
+                set({ activeEntry: null, taskTitle: null, duration: 0, isPaused: false, pausedAt: null })
             }
             return
         }
 
-        const { data: entry } = await supabase
+        const { data: entry, error } = await supabase
             .from('time_entries')
             .select('*, task:tasks(title)')
             .eq('id', profile.active_timer_id)
             .single<ActiveEntryWithTask>()
 
-        if (!entry) {
-            set({ activeEntry: null, taskTitle: null, duration: 0 })
+        if (error || request !== activeTimerRequest) return
+        if (!entry || entry.end_time) {
+            set({ activeEntry: null, taskTitle: null, duration: 0, isPaused: false, pausedAt: null })
             return
         }
 
@@ -249,10 +174,14 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         const now = Date.now()
         const seconds = Math.max(0, Math.floor((now - start) / 1000))
 
+        const unchanged = get().activeEntry?.id === entry.id
+        const isPaused = unchanged && get().isPaused
         set({
             activeEntry: entry,
             taskTitle: entry.task?.title ?? null,
-            duration: seconds
+            duration: isPaused ? get().duration : seconds,
+            isPaused,
+            pausedAt: unchanged ? get().pausedAt : null
         })
     },
 
@@ -289,7 +218,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         refreshCallbacks.forEach(cb => cb())
     },
 
-    setTaskDuration: async (taskId, newTotalSeconds, targetDate) => {
+    adjustTaskDuration: async (taskId, diff, targetDate) => {
         const supabase = createClient()
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) throw new Error('Not authenticated')
@@ -299,6 +228,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
             .select('*')
             .eq('task_id', taskId)
             .eq('user_id', user.id)
+            .is('subtask_id', null)
             .order('start_time', { ascending: false })
 
         if (fetchError) {
@@ -313,9 +243,10 @@ export const useTimerStore = create<TimerState>((set, get) => ({
             return sum + Math.max(0, dur)
         }, 0)
 
-        const diff = newTotalSeconds - currentTotal
-
         if (Math.abs(diff) < 1) return
+        if (-diff > currentTotal + 0.5) {
+            throw new Error('Solo se puede reducir el tiempo que has registrado directamente en esta tarea.')
+        }
 
         if (diff > 0) {
             let startTime: Date

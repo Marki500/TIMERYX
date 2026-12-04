@@ -319,6 +319,7 @@ export interface Database {
                     created_at: string
                     updated_at: string
                     task_id: string
+                    subtask_id: string | null
                     user_id: string
                     start_time: string
                     end_time: string | null
@@ -330,6 +331,7 @@ export interface Database {
                     created_at?: string
                     updated_at?: string
                     task_id: string
+                    subtask_id?: string | null
                     user_id: string
                     start_time: string
                     end_time?: string | null
@@ -341,6 +343,7 @@ export interface Database {
                     created_at?: string
                     updated_at?: string
                     task_id?: string
+                    subtask_id?: string | null
                     user_id?: string
                     start_time?: string
                     end_time?: string | null
@@ -427,8 +430,16 @@ export interface Database {
                 Args: {
                     p_task_id: string
                     p_description?: string | null
+                } | {
+                    p_task_id: string
+                    p_description: string | null
+                    p_subtask_id: string
                 }
                 Returns: string
+            }
+            get_subtask_timer_totals: {
+                Args: { p_task_id: string }
+                Returns: { subtask_id: string | null; duration_seconds: number }[]
             }
             stop_timer: {
                 Args: {

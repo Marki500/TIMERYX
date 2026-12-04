@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { parsePastedSubtasks, serializeSubtasks, readSubtasks, setSubtaskCompletion } from '../lib/utils/subtasks.ts'
+import { parsePastedSubtasks, serializeSubtasks, readSubtasks, setSubtaskCompletion, stripSubtaskIds } from '../lib/utils/subtasks.ts'
 
 test('the supplied Catalan list produces 15 subtasks without losing any text', async () => {
     const text = (await readFile(new URL('./fixtures/subtareas-seo-ca.txt', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
@@ -32,9 +32,22 @@ test('existing checklist subtasks and completion states survive editing', () => 
     assert.equal(parsed.description, 'Descripció de la tasca')
     assert.equal(parsed.subtasks[0].isCompleted, true)
     assert.equal(parsed.subtasks[1].isCompleted, false)
-    assert.equal(serializeSubtasks(parsed.description, parsed.subtasks), legacy)
+    assert.deepEqual(readSubtasks(serializeSubtasks(parsed.description, parsed.subtasks)), parsed)
+    assert.equal(stripSubtaskIds(serializeSubtasks(parsed.description, parsed.subtasks)), legacy)
     assert.equal(readSubtasks(legacy.replace(/\n/g, '\r\n')).subtasks.length, 2)
     assert.deepEqual(readSubtasks('Text sense subtasques'), { description: 'Text sense subtasques', subtasks: [] })
+})
+
+test('legacy IDs follow subtasks through renaming, reordering and completion changes', () => {
+    const { description, subtasks } = readSubtasks('Notes\n\n---SUBTASKS---\n- [ ] Primer\n- [ ] Segon')
+    const [first, second] = subtasks
+    const saved = serializeSubtasks(description, [{ ...second, text: 'Renamed' }, first])
+    assert.deepEqual(readSubtasks(saved).subtasks.map(item => [item.id, item.text]), [
+        ['saved-1', 'Renamed'],
+        ['saved-0', 'Primer'],
+    ])
+    const marked = setSubtaskCompletion(saved.replaceAll('\n', '\r\n'), 'saved-0', true)
+    assert.deepEqual(readSubtasks(marked).subtasks.map(item => item.isCompleted), [false, true])
 })
 
 test('imported details and manual edits persist through save and reopen', async () => {

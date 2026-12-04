@@ -1,9 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ListChecks, X } from 'lucide-react'
+import { ListChecks, Play, Square, X } from 'lucide-react'
 import { useTaskStore, type Task } from '@/stores/useTaskStore'
+import { useTimerStore } from '@/stores/useTimerStore'
+import { createClient } from '@/lib/supabase/client'
 import { readSubtasks } from '@/lib/utils/subtasks'
+import { formatDurationShort } from '@/lib/utils/formatDuration'
 import { cn } from '@/lib/utils'
 
 export function TaskSubtasksTrigger({ task, className, compact = false }: {
@@ -44,12 +47,66 @@ function SubtasksDialog({ task }: { task: Task }) {
     const dialog = useRef<HTMLDialogElement>(null)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
+    const [timerError, setTimerError] = useState('')
+    const [times, setTimes] = useState<Map<string | null, number> | null>(null)
+    const activeEntry = useTimerStore(state => state.activeEntry)
+    const duration = useTimerStore(state => state.activeEntry?.task_id === task.id ? state.duration : 0)
+    const timerIsLoading = useTimerStore(state => state.isLoading)
+    const activeHere = activeEntry?.task_id === task.id
     const { subtasks } = readSubtasks(task.description ?? '')
     const completed = subtasks.filter(item => item.isCompleted).length
+    const total = (times ? Array.from(times.values()).reduce((sum, seconds) => sum + seconds, 0) : 0) + duration
 
     useEffect(() => {
         dialog.current?.showModal()
     }, [])
+
+    useEffect(() => {
+        let cancelled = false
+        const loadTimes = async () => {
+            const { data, error } = await createClient().rpc('get_subtask_timer_totals', { p_task_id: task.id })
+            if (cancelled) return
+            if (error) {
+                setTimes(null)
+                setTimerError('No se pudieron cargar los tiempos.')
+                return
+            }
+            setTimes(new Map(data.map(row => [row.subtask_id, row.duration_seconds])))
+        }
+        void loadTimes()
+        return () => { cancelled = true }
+    }, [task.id, task.total_duration, activeEntry?.id])
+
+    async function toggleTimer(subtaskId: string | null) {
+        setTimerError('')
+        const timer = useTimerStore.getState()
+        const isCurrent = timer.activeEntry?.task_id === task.id && (timer.activeEntry.subtask_id ?? null) === subtaskId
+        const saved = await (isCurrent ? timer.stopTimer() : timer.startTimer(task.id, subtaskId ?? undefined))
+        if (!saved) setTimerError(isCurrent ? 'No se pudo detener el temporizador.' : 'No se pudo iniciar el temporizador.')
+    }
+
+    function timerControl(subtaskId: string | null, title: string) {
+        const isCurrent = activeHere && (activeEntry?.subtask_id ?? null) === subtaskId
+        const seconds = (times?.get(subtaskId) ?? 0) + (isCurrent ? duration : 0)
+        const label = `${isCurrent ? 'Detener' : 'Iniciar'} temporizador de ${title}`
+        return (
+            <div className="flex shrink-0 items-center gap-2">
+                <span className={cn('text-sm tabular-nums text-muted-foreground', isCurrent && 'font-semibold text-primary')}>
+                    {times || isCurrent ? formatDurationShort(seconds) : '—'}
+                </span>
+                <button
+                    type="button"
+                    aria-label={label}
+                    title={label}
+                    disabled={timerIsLoading}
+                    onClick={() => void toggleTimer(subtaskId)}
+                    className={cn('grid size-9 place-items-center rounded-lg border border-border hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50', isCurrent && 'text-red-500')}
+                >
+                    {isCurrent ? <Square size={15} /> : <Play size={15} />}
+                </button>
+            </div>
+        )
+    }
 
     async function setCompleted(subtaskId: string, isCompleted: boolean) {
         if (saving || task.description === null) return
@@ -85,25 +142,34 @@ function SubtasksDialog({ task }: { task: Task }) {
                         </button>
                     </div>
                     {subtasks.length > 0 && <progress aria-label="Progreso de subtareas" value={completed} max={subtasks.length} className="block h-2 w-full accent-blue-600" />}
+                    <p className="text-sm font-semibold">Tiempo total <span className="ml-2 tabular-nums">{times ? formatDurationShort(total) : '—'}</span></p>
+                    <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+                        <span>Tiempo directo de la tarea</span>
+                        {timerControl(null, task.title)}
+                    </div>
                     {error && <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-300">{error}</p>}
+                    {timerError && <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-800 dark:text-red-300">{timerError}</p>}
                 </header>
                 <div className="min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6">
                     {subtasks.length === 0 ? <p className="text-muted-foreground">Esta tarea ya no tiene subtareas.</p> : (
                         <fieldset aria-label="Subtareas" className="space-y-3">
                             {subtasks.map(item => (
-                                <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-background p-4 hover:border-primary">
-                                    <input
-                                        type="checkbox"
-                                        checked={item.isCompleted}
-                                        aria-disabled={saving}
-                                        onChange={event => void setCompleted(item.id, event.target.checked)}
-                                        className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                                    />
-                                    <span className="min-w-0">
-                                        <span className={cn('block break-words font-medium', item.isCompleted && 'text-muted-foreground line-through')}>{item.text || 'Subtarea sin título'}</span>
-                                        {item.description && <span className="mt-1 block whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{item.description}</span>}
-                                    </span>
-                                </label>
+                                <div key={item.id} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-background p-4 hover:border-primary">
+                                    <label className="flex min-w-0 flex-1 basis-40 cursor-pointer items-start gap-3">
+                                        <input
+                                            type="checkbox"
+                                            checked={item.isCompleted}
+                                            aria-disabled={saving}
+                                            onChange={event => void setCompleted(item.id, event.target.checked)}
+                                            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                                        />
+                                        <span className="min-w-0">
+                                            <span className={cn('block break-words font-medium', item.isCompleted && 'text-muted-foreground line-through')}>{item.text || 'Subtarea sin título'}</span>
+                                            {item.description && <span className="mt-1 block whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{item.description}</span>}
+                                        </span>
+                                    </label>
+                                    {timerControl(item.id, item.text || 'subtarea sin título')}
+                                </div>
                             ))}
                         </fieldset>
                     )}

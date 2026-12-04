@@ -8,6 +8,7 @@ export interface Subtask {
 const marker = '\n\n---SUBTASKS---\n'
 const storedMarker = /(?:\r\n|\n|\r(?!\n)){2}---SUBTASKS---(?:\r\n|\n|\r)/
 const checklistLine = /^- \[([xX ])\] ?(.*)$/
+const idLine = /^  <!-- subtask-id:([a-zA-Z0-9-]+) -->$/
 
 /** Each non-empty line is an item; its first sentence is the editable title. */
 export function parsePastedSubtasks(input: string): Omit<Subtask, 'id'>[] {
@@ -29,9 +30,23 @@ export function serializeSubtasks(description: string, subtasks: Subtask[]): str
     return description + marker + items.map(item => {
         const title = item.text.trim().replace(/\r?\n/g, ' ')
         const details = item.description?.trim().replace(/\r\n?/g, '\n')
-        return `- [${item.isCompleted ? 'x' : ' '}] ${title}` +
+        return `- [${item.isCompleted ? 'x' : ' '}] ${title}\n  <!-- subtask-id:${item.id} -->` +
             (details ? '\n' + details.split('\n').map(line => `  ${line}`).join('\n') : '')
     }).join('\n')
+}
+
+export function stripSubtaskIds(value: string): string {
+    const match = storedMarker.exec(value)
+    if (!match) return value
+
+    const start = match.index + match[0].length
+    const lines = value.slice(start).split(/(\r\n|\n|\r)/)
+    for (let index = lines.length - 1; index >= 2; index -= 2) {
+        if (idLine.test(lines[index]) && checklistLine.test(lines[index - 2])) {
+            lines.splice(index - 1, 2)
+        }
+    }
+    return value.slice(0, start) + lines.join('')
 }
 
 export function readSubtasks(value: string): { description: string; subtasks: Subtask[] } {
@@ -39,10 +54,14 @@ export function readSubtasks(value: string): { description: string; subtasks: Su
     const index = normalized.indexOf(marker)
     if (index < 0) return { description: value, subtasks: [] }
     const subtasks: Subtask[] = []
-    for (const line of normalized.slice(index + marker.length).split('\n')) {
+    const lines = normalized.slice(index + marker.length).split('\n')
+    for (let index = 0; index < lines.length; index++) {
+        const line = lines[index]
         const match = line.match(checklistLine)
         if (match) {
-            subtasks.push({ id: `saved-${subtasks.length}`, text: match[2], description: '', isCompleted: match[1].toLowerCase() === 'x' })
+            const id = idLine.exec(lines[index + 1] ?? '')?.[1]
+            subtasks.push({ id: id ?? `saved-${subtasks.length}`, text: match[2], description: '', isCompleted: match[1].toLowerCase() === 'x' })
+            if (id) index++
         } else if (line.startsWith('  ') && subtasks.length) {
             const previous = subtasks[subtasks.length - 1]
             previous.description += (previous.description ? '\n' : '') + line.slice(2)
@@ -66,7 +85,9 @@ export function setSubtaskCompletion(value: string, id: string, isCompleted: boo
         const line = lines[index]
         const checkbox = checklistLine.exec(line)
         if (!checkbox && (!line.trim() || (itemIndex > 0 && line.startsWith('  ')))) continue
-        if (`saved-${itemIndex++}` !== id) continue
+        const itemId = (checkbox && idLine.exec(lines[index + 2] ?? '')?.[1]) || `saved-${itemIndex}`
+        itemIndex++
+        if (itemId !== id) continue
         if ((checkbox?.[1].toLowerCase() === 'x') === isCompleted) return value
 
         lines[index] = checkbox
