@@ -426,6 +426,10 @@ export interface Database {
             [_ in never]: never
         }
         Functions: {
+            personal_shifts: {
+                Args: { action: string; shift_id: string | null; page_offset: number }
+                Returns: { now: string; rows: { id: string; started: string; finished: string | null; breaks: { since: string; until: string | null }[] }[] }
+            }
             start_timer: {
                 Args: {
                     p_task_id: string

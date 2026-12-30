@@ -8,6 +8,7 @@ import {
     CheckSquare,
     Folder,
     Clock,
+    Timer as ShiftIcon,
     PieChart,
     Plus,
     Settings,
@@ -39,6 +40,7 @@ export function FloatingDock() {
         { href: '/tasks', icon: CheckSquare, label: t('nav.tasks') },
         { href: '/projects', icon: Folder, label: t('nav.projects') },
         { href: '/timesheet', icon: Clock, label: t('nav.timesheet') },
+        { href: '/control-horario', icon: ShiftIcon, label: 'Control horario' },
         { href: '/reports', icon: PieChart, label: t('nav.reports') },
         { href: '/settings', icon: Settings, label: t('nav.settings') },
     ]
@@ -46,7 +48,7 @@ export function FloatingDock() {
 
     return (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-auto max-w-[95vw]">
-            <div className="relative flex items-end gap-2 p-2 rounded-2xl lg:rounded-3xl bg-white/10 backdrop-blur-3xl border border-white/20 shadow-2xl shadow-black/50 ring-1 ring-white/10">
+            <div className="relative flex items-end gap-0 sm:gap-2 p-1 sm:p-2 rounded-2xl lg:rounded-3xl bg-white/10 backdrop-blur-3xl border border-white/20 shadow-2xl shadow-black/50 ring-1 ring-white/10">
                 {links.map((link, index) => {
                     const isActive = pathname === link.href
                     const isHovered = hoveredIndex === index
@@ -55,6 +57,7 @@ export function FloatingDock() {
                         <Link
                             key={link.href}
                             href={link.href}
+                            aria-label={link.label}
                             onMouseEnter={() => setHoveredIndex(index)}
                             onMouseLeave={() => setHoveredIndex(null)}
                             className="relative group"
@@ -62,7 +65,7 @@ export function FloatingDock() {
                             <motion.div
                                 className={cn(
                                     "relative flex items-center justify-center rounded-xl lg:rounded-2xl transition-all duration-200",
-                                    "w-12 h-12",
+                                    "w-[9.8vw] sm:w-12 h-12",
                                     "lg:w-14 lg:h-14",
                                     isActive
                                         ? "text-white bg-white/5"
@@ -107,14 +110,14 @@ export function FloatingDock() {
                 })}
 
                 {/* Divider */}
-                <div className="w-px h-8 lg:h-10 bg-white/10 mx-1 lg:mx-2 self-center" />
+                <div className="hidden sm:block w-px h-8 lg:h-10 bg-white/10 mx-1 lg:mx-2 self-center" />
 
                 {/* Logout Button */}
                 <button
                     onClick={handleLogout}
                     onMouseEnter={() => setHoveredLogout(true)}
                     onMouseLeave={() => setHoveredLogout(false)}
-                    className="relative flex items-center justify-center rounded-xl lg:rounded-2xl text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-all w-12 h-12 lg:w-14 lg:h-14"
+                    className="relative flex items-center justify-center rounded-xl lg:rounded-2xl text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-all w-[9.8vw] sm:w-12 h-12 lg:w-14 lg:h-14"
                 >
                     <motion.div
                         whileHover={{
@@ -143,11 +146,11 @@ export function FloatingDock() {
                 </button>
 
                 {/* Divider */}
-                <div className="w-px h-8 lg:h-10 bg-white/10 mx-1 lg:mx-2 self-center" />
+                <div className="hidden sm:block w-px h-8 lg:h-10 bg-white/10 mx-1 lg:mx-2 self-center" />
 
                 {/* Create Action */}
                 <button
-                    className="flex items-center justify-center rounded-xl lg:rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 text-white shadow-lg shadow-primary-500/30 hover:shadow-primary-500/50 hover:scale-105 active:scale-95 transition-all w-12 h-12 lg:w-14 lg:h-14"
+                    className="flex items-center justify-center rounded-xl lg:rounded-2xl bg-gradient-to-br from-primary-500 to-indigo-600 text-white shadow-lg shadow-primary-500/30 hover:shadow-primary-500/50 hover:scale-105 active:scale-95 transition-all w-[9.8vw] sm:w-12 h-12 lg:w-14 lg:h-14"
                     onClick={() => openCreateModal()}
                 >
                     <Plus size={24} className="lg:w-7 lg:h-7" />

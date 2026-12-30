@@ -8,6 +8,7 @@ import {
     CheckSquare,
     Folder,
     Clock,
+    Timer as ShiftIcon,
     PieChart,
     Plus
 } from 'lucide-react'
@@ -27,6 +28,7 @@ export function MobileNav() {
         { href: '/dashboard', icon: LayoutGrid, label: t('nav.home') },
         { href: '/tasks', icon: CheckSquare, label: t('nav.tasks') },
         { href: '/timesheet', icon: Clock, label: t('nav.timesheet') },
+        { href: '/control-horario', icon: ShiftIcon, label: 'Control horario' },
         { href: '/projects', icon: Folder, label: t('nav.projects') },
         { href: '/reports', icon: PieChart, label: t('nav.reports') },
     ]

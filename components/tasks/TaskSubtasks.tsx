@@ -1,5 +1,6 @@
 'use client'
 
+import { ManualTime } from './ManualTime'
 import { useEffect, useRef, useState } from 'react'
 import { ListChecks, Play, Square, X } from 'lucide-react'
 import { useTaskStore, type Task } from '@/stores/useTaskStore'
@@ -48,6 +49,8 @@ function SubtasksDialog({ task }: { task: Task }) {
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState('')
     const [timerError, setTimerError] = useState('')
+    const [editing, setEditing] = useState<string | null>(null)
+    const [revision, refresh] = useState(0)
     const [times, setTimes] = useState<Map<string | null, number> | null>(null)
     const activeEntry = useTimerStore(state => state.activeEntry)
     const duration = useTimerStore(state => state.activeEntry?.task_id === task.id ? state.duration : 0)
@@ -75,7 +78,7 @@ function SubtasksDialog({ task }: { task: Task }) {
         }
         void loadTimes()
         return () => { cancelled = true }
-    }, [task.id, task.total_duration, activeEntry?.id])
+    }, [task.id, task.total_duration, activeEntry?.id, revision])
 
     async function toggleTimer(subtaskId: string | null) {
         setTimerError('')
@@ -94,6 +97,9 @@ function SubtasksDialog({ task }: { task: Task }) {
                 <span className={cn('text-sm tabular-nums text-muted-foreground', isCurrent && 'font-semibold text-primary')}>
                     {times || isCurrent ? formatDurationShort(seconds) : '—'}
                 </span>
+                {subtaskId && <button type="button" disabled={isCurrent} title={isCurrent ? 'Detén el temporizador para editar' : 'Editar tiempo trabajado'}
+                    className="text-xs underline disabled:opacity-40" aria-expanded={editing === subtaskId}
+                    onClick={() => setEditing(editing === subtaskId ? null : subtaskId)}>Editar tiempo</button>}
                 <button
                     type="button"
                     aria-label={label}
@@ -169,6 +175,13 @@ function SubtasksDialog({ task }: { task: Task }) {
                                         </span>
                                     </label>
                                     {timerControl(item.id, item.text || 'subtarea sin título')}
+                                    {editing === item.id && !(activeHere && activeEntry?.subtask_id === item.id) &&
+                                        <ManualTime taskId={task.id} subtaskId={item.id} title={item.text} onSaved={() => {
+                                            setEditing(null)
+                                            refresh(n => n + 1)
+                                            const store = useTaskStore.getState()
+                                            void store.fetchTasks(store.currentProjectId ?? undefined)
+                                        }} />}
                                 </div>
                             ))}
                         </fieldset>

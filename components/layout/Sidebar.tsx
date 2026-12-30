@@ -8,6 +8,7 @@ import { WorkspaceSwitcher } from '@/components/workspace/WorkspaceSwitcher'
 import {
     LayoutDashboard,
     Clock,
+    Timer as ShiftIcon,
     FolderKanban,
     MessageSquare,
     Settings,
@@ -44,6 +45,7 @@ export function Sidebar({ collapsed, setCollapsed }: SidebarProps) {
         { icon: Folder, label: 'Projects', href: '/projects' },
         { icon: Calendar, label: 'Calendar', href: '/calendar' },
         { icon: Clock, label: 'Timesheet', href: '/timesheet' },
+        { href: '/control-horario', icon: ShiftIcon, label: 'Control horario' },
         { href: '/chat', label: 'Messages', icon: MessageSquare },
         { href: '/reports', label: 'Reports', icon: PieChart },
     ]
