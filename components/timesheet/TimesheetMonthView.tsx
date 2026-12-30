@@ -1,5 +1,8 @@
 'use client'
 
+import { checkTimeRange } from '@/lib/utils/checkTimeRange'
+import { useToast } from '@/stores/useToast'
+import { clipTime, dayBounds } from '@/lib/utils/timeSlices'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
     format,
@@ -229,7 +232,7 @@ export function TimesheetMonthView() {
                 )
             `)
             .eq('user_id', profile.id)
-            .gte('start_time', start.toISOString())
+            .gt('end_time', start.toISOString())
             .lte('start_time', end.toISOString())
             .not('end_time', 'is', null) // Only completed entries
 
@@ -266,14 +269,15 @@ export function TimesheetMonthView() {
                 if (!hoursMap[projId]) hoursMap[projId] = 0
                 hoursMap[projId] += durationHours
 
-                // Monthly sum
-                const year = entryStart.getFullYear()
-                const month = String(entryStart.getMonth() + 1).padStart(2, '0')
-                const monthSortKey = `${year}-${month}`
-
+                let cursor = entryStart
                 if (!monthlyBreakdownMap[projId]) monthlyBreakdownMap[projId] = {}
-                if (!monthlyBreakdownMap[projId][monthSortKey]) monthlyBreakdownMap[projId][monthSortKey] = 0
-                monthlyBreakdownMap[projId][monthSortKey] += durationHours
+                while (cursor < entryEnd) {
+                    const next = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1)
+                    const key = cursor.getFullYear() + '-' + String(cursor.getMonth() + 1).padStart(2, '0')
+                    const hours = clipTime(entry.start_time, entry.end_time, cursor, next) / 3600000
+                    monthlyBreakdownMap[projId][key] = (monthlyBreakdownMap[projId][key] || 0) + hours
+                    cursor = next
+                }
             })
             setAllTimeHours(hoursMap)
             setMonthlyBreakdown(monthlyBreakdownMap)
@@ -313,10 +317,15 @@ export function TimesheetMonthView() {
 
         let newEnd = null
         if (currentEnd) {
-            newEnd = new Date(targetDate)
-            newEnd.setHours(currentEnd.getHours(), currentEnd.getMinutes(), currentEnd.getSeconds(), currentEnd.getMilliseconds())
+            newEnd = new Date(newStart.getTime() + currentEnd.getTime() - currentStart.getTime())
         }
 
+        if (!newEnd) return
+        const issue = await checkTimeRange(newStart, newEnd, entryId)
+        if (issue) {
+            useToast.getState().addToast(issue, 'error')
+            return
+        }
         // Optimistic UI update
         const updatedEntries = entries.map(e => {
             if (e.id === entryId) {
@@ -357,7 +366,14 @@ export function TimesheetMonthView() {
 
     // Helper to calculate total duration in minutes for a day
     const getDayEntries = (date: Date) => {
-        return entries.filter(entry => isSameDay(new Date(entry.start_time), date))
+        const [start, end] = dayBounds(date)
+        return entries.flatMap(entry => {
+            if (!entry.end_time || !clipTime(entry.start_time, entry.end_time, start, end)) return []
+            return [{ ...entry,
+                start_time: new Date(Math.max(+start, Date.parse(entry.start_time))).toISOString(),
+                end_time: new Date(Math.min(+end, Date.parse(entry.end_time))).toISOString()
+            }]
+        })
     }
 
     const getDayTotalDuration = (dayEntries: TimeEntry[]) => {
@@ -390,9 +406,7 @@ export function TimesheetMonthView() {
             const projectName = project?.name || (locale === 'es' ? 'Sin proyecto' : 'No Project')
             const projectColor = project?.color || '#a1a1aa'
             
-            const start = new Date(entry.start_time).getTime()
-            const end = new Date(entry.end_time).getTime()
-            const durationMinutes = (end - start) / (1000 * 60)
+            const durationMinutes = clipTime(entry.start_time, entry.end_time, startOfMonth(currentMonth), dayBounds(endOfMonth(currentMonth))[1]) / 60000
             
             grandTotalMinutes += durationMinutes
             

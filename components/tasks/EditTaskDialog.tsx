@@ -105,7 +105,7 @@ export function EditTaskDialog({ isOpen, onClose, task }: EditTaskDialogProps) {
 
             const originalDuration = (task as any).total_duration || 0
             if (totalDurationSeconds !== originalDuration) {
-                await useTimerStore.getState().adjustTaskDuration(task.id, totalDurationSeconds - originalDuration, dueDate)
+                await useTimerStore.getState().adjustTaskDuration(task.id, totalDurationSeconds - originalDuration)
             }
 
             addToast('Task updated.', 'success')

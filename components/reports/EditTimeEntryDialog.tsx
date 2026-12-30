@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { checkTimeRange } from '@/lib/utils/checkTimeRange'
+import { format } from 'date-fns'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, Clock } from 'lucide-react'
@@ -25,28 +27,22 @@ interface EditTimeEntryDialogProps {
 }
 
 export function EditTimeEntryDialog({ isOpen, onClose, entry, onSaved }: EditTimeEntryDialogProps) {
+    if (!isOpen || !entry) return null
+    return <EntryForm key={entry.id} entry={entry} onSaved={onSaved} onClose={onClose} isOpen={isOpen} />
+}
+
+function EntryForm({ isOpen, onClose, entry, onSaved }: EditTimeEntryDialogProps & { entry: EntryToEdit }) {
     const { tasks } = useTaskStore()
     const { projects } = useProjectStore()
     const { addToast } = useToast()
 
-    const [selectedTaskId, setSelectedTaskId] = useState('')
-    const [date, setDate] = useState('')
-    const [hours, setHours] = useState('0')
-    const [minutes, setMinutes] = useState('30')
+    const original = new Date(entry.start_time)
+    const duration = Date.parse(entry.end_time) - +original
+    const [selectedTaskId, setSelectedTaskId] = useState(entry.task_id)
+    const [date, setDate] = useState(format(original, 'yyyy-MM-dd'))
+    const [hours, setHours] = useState(String(Math.floor(duration / 3600000)))
+    const [minutes, setMinutes] = useState(String(Math.floor(duration / 60000) % 60))
     const [isSubmitting, setIsSubmitting] = useState(false)
-    const [mounted, setMounted] = useState(false)
-
-    useEffect(() => { setMounted(true); return () => setMounted(false) }, [])
-
-    // Pre-fill form when entry changes
-    useEffect(() => {
-        if (!entry) return
-        setSelectedTaskId(entry.task_id)
-        setDate(entry.start_time.split('T')[0])
-        const durationSeconds = Math.max(0, (new Date(entry.end_time).getTime() - new Date(entry.start_time).getTime()) / 1000)
-        setHours(String(Math.floor(durationSeconds / 3600)))
-        setMinutes(String(Math.floor((durationSeconds % 3600) / 60)))
-    }, [entry])
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -56,17 +52,23 @@ export function EditTimeEntryDialog({ isOpen, onClose, entry, onSaved }: EditTim
         const supabase = createClient()
 
         const totalSeconds = parseInt(hours) * 3600 + parseInt(minutes) * 60
-        const newStart = new Date(date + 'T12:00:00')
-        const newEnd = new Date(newStart.getTime() + totalSeconds * 1000)
-
-        const { error } = await (supabase
-            .from('time_entries') as any)
+        const newStart = new Date(date + 'T00:00:00')
+        newStart.setHours(original.getHours(), original.getMinutes(), original.getSeconds(), original.getMilliseconds())
+        const newEnd = new Date(+newStart + totalSeconds * 1000 + (totalSeconds === Math.floor(duration / 60000) * 60 ? duration % 60000 : 0))
+        const issue = await checkTimeRange(newStart, newEnd, entry.id)
+        if (issue) {
+            addToast(issue, 'error')
+            setIsSubmitting(false)
+            return
+        }
+        const { error } = await supabase.from('time_entries')
             .update({
                 task_id: selectedTaskId,
+                ...(entry.task_id !== selectedTaskId ? { subtask_id: null } : {}),
                 start_time: newStart.toISOString(),
                 end_time: newEnd.toISOString(),
             })
-            .eq('id', entry.id)
+            .eq('id', entry.id).eq('start_time', entry.start_time).eq('end_time', entry.end_time).select('id').single()
 
         setIsSubmitting(false)
 
@@ -79,7 +81,7 @@ export function EditTimeEntryDialog({ isOpen, onClose, entry, onSaved }: EditTim
         }
     }
 
-    if (!mounted) return null
+
 
     const selectedTask = tasks.find(t => t.id === selectedTaskId)
     const selectedProject = selectedTask ? projects.find(p => p.id === selectedTask.project_id) : null

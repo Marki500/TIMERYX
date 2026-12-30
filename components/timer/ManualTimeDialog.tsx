@@ -1,5 +1,6 @@
 'use client'
 
+import { format, subMinutes } from 'date-fns'
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -26,7 +27,8 @@ export function ManualTimeDialog({ isOpen, onClose, preSelectedTaskId, preSelect
     const { t, locale } = useTranslation()
 
     const [selectedTaskId, setSelectedTaskId] = useState(preSelectedTaskId || '')
-    const [date, setDate] = useState(preSelectedDate || new Date().toISOString().split('T')[0])
+    const [date, setDate] = useState(preSelectedDate || format(new Date(), 'yyyy-MM-dd'))
+    const [start, setStart] = useState(() => format(subMinutes(new Date(), 30), 'HH:mm'))
     const [hours, setHours] = useState('0')
     const [minutes, setMinutes] = useState('30')
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -92,7 +94,7 @@ export function ManualTimeDialog({ isOpen, onClose, preSelectedTaskId, preSelect
         const totalSeconds = parseInt(hours) * 3600 + parseInt(minutes) * 60
 
         try {
-            await addManualEntry(selectedTaskId, totalSeconds, date)
+            await addManualEntry(selectedTaskId, totalSeconds, date + 'T' + start)
             addToast('Time logged successfully.', 'success')
             onClose()
             // Reset form
@@ -103,7 +105,7 @@ export function ManualTimeDialog({ isOpen, onClose, preSelectedTaskId, preSelect
             }
         } catch (error) {
             console.error('Failed to add manual entry:', error)
-            addToast('Failed to log time. Please try again.', 'error')
+            addToast(error instanceof Error ? error.message : 'Failed to log time.', 'error')
         } finally {
             setIsSubmitting(false)
         }
@@ -268,7 +270,7 @@ export function ManualTimeDialog({ isOpen, onClose, preSelectedTaskId, preSelect
 
                                 {/* Date Picker */}
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium text-zinc-400">Date</label>
+                                    <label className="text-sm font-medium text-zinc-400">{locale === 'es' ? 'Fecha' : 'Date'}</label>
                                     <div className="relative">
                                         <input
                                             type="date"
@@ -282,9 +284,14 @@ export function ManualTimeDialog({ isOpen, onClose, preSelectedTaskId, preSelect
                                     </div>
                                 </div>
 
+                                <label className="block text-sm text-zinc-400">
+                                    {locale === 'es' ? 'Hora de inicio' : 'Start time'}
+                                    <input type="time" required value={start} onChange={event => setStart(event.target.value)}
+                                        className="mt-2 block w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-white" />
+                                </label>
                                 {/* Duration Input */}
                                 <div className="space-y-2">
-                                    <label className="text-sm font-medium text-zinc-400">Duration</label>
+                                    <label className="text-sm font-medium text-zinc-400">{locale === 'es' ? 'Duración' : 'Duration'}</label>
                                     <div className="grid grid-cols-2 gap-3">
                                         <div className="space-y-1">
                                             <input

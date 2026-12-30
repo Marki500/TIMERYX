@@ -1,5 +1,6 @@
 'use client'
 
+import { checkTimeRange } from '@/lib/utils/checkTimeRange'
 import { create } from 'zustand'
 import { createClient } from '@/lib/supabase/client'
 import { Database } from '@/types/supabase'
@@ -27,7 +28,7 @@ interface TimerState {
     tick: () => void
     loadFromStorage: () => Promise<void>
     addManualEntry: (taskId: string, durationSeconds: number, date: string) => Promise<void>
-    adjustTaskDuration: (taskId: string, differenceSeconds: number, targetDate?: string) => Promise<void>
+    adjustTaskDuration: (taskId: string, differenceSeconds: number) => Promise<void>
 }
 
 const STORAGE_KEY = 'timeryx_active_timer'
@@ -200,9 +201,11 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) throw new Error('Not authenticated')
 
-        const startTime = new Date(date + 'T12:00:00')
+        const startTime = new Date(date)
         const endTime = new Date(startTime.getTime() + durationSeconds * 1000)
 
+        const issue = await checkTimeRange(startTime, endTime)
+        if (issue) throw new Error(issue)
         const { error } = await supabase.rpc('add_manual_time_entry', {
             p_task_id: taskId,
             p_start_time: startTime.toISOString(),
@@ -218,117 +221,27 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         refreshCallbacks.forEach(cb => cb())
     },
 
-    adjustTaskDuration: async (taskId, diff, targetDate) => {
-        const supabase = createClient()
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) throw new Error('Not authenticated')
-
-        const { data: entries, error: fetchError } = await supabase
-            .from('time_entries')
-            .select('*')
-            .eq('task_id', taskId)
-            .eq('user_id', user.id)
-            .is('subtask_id', null)
-            .order('start_time', { ascending: false })
-
-        if (fetchError) {
-            console.error('Error fetching entries:', fetchError)
-            throw fetchError
-        }
-
-        const list = entries ?? []
-        const currentTotal = list.reduce((sum, e) => {
-            if (!e.end_time) return sum
-            const dur = (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 1000
-            return sum + Math.max(0, dur)
-        }, 0)
-
+    adjustTaskDuration: async (taskId, diff) => {
         if (Math.abs(diff) < 1) return
-        if (-diff > currentTotal + 0.5) {
-            throw new Error('Solo se puede reducir el tiempo que has registrado directamente en esta tarea.')
-        }
-
-        if (diff > 0) {
-            let startTime: Date
-
-            if (targetDate) {
-                startTime = new Date(targetDate + 'T12:00:00')
-            } else {
-                const { data: task } = await supabase
-                    .from('tasks')
-                    .select('created_at')
-                    .eq('id', taskId)
-                    .single<Pick<Database['public']['Tables']['tasks']['Row'], 'created_at'>>()
-
-                if (task?.created_at) {
-                    startTime = new Date(task.created_at)
-                } else {
-                    startTime = new Date()
-                    startTime.setHours(12, 0, 0, 0)
-                }
-            }
-
-            const endTime = new Date(startTime.getTime() + diff * 1000)
-
-            const { error: insertError } = await supabase.rpc('add_manual_time_entry', {
+        const supabase = createClient()
+        if (diff < 0) {
+            const { error } = await supabase.rpc('reduce_task_duration', { p_task: taskId, p_seconds: -diff })
+            if (error) throw error
+        } else {
+            const { data: { user } } = await supabase.auth.getUser()
+            if (!user) throw new Error('Not authenticated')
+            const end = new Date()
+            const start = new Date(end.getTime() - diff * 1000)
+            const issue = await checkTimeRange(start, end)
+            if (issue) throw new Error(issue)
+            const { error } = await supabase.rpc('add_manual_time_entry', {
                 p_task_id: taskId,
-                p_start_time: startTime.toISOString(),
-                p_end_time: endTime.toISOString(),
+                p_start_time: start.toISOString(),
+                p_end_time: end.toISOString(),
                 p_description: 'Manual time adjustment (+)'
             })
-
-            if (insertError) {
-                console.error('Error adding time:', insertError)
-                throw insertError
-            }
-        } else {
-            let remaining = Math.abs(diff)
-            const idsToDelete: string[] = []
-            let entryToShorten: { id: string; newEndTime: string } | null = null
-
-            for (const entry of list) {
-                if (remaining <= 0) break
-                if (!entry.end_time) continue
-
-                const entryDuration = (new Date(entry.end_time).getTime() - new Date(entry.start_time).getTime()) / 1000
-
-                if (entryDuration <= remaining) {
-                    idsToDelete.push(entry.id)
-                    remaining -= entryDuration
-                } else {
-                    const newEndTime = new Date(
-                        new Date(entry.end_time).getTime() - remaining * 1000
-                    )
-                    entryToShorten = { id: entry.id, newEndTime: newEndTime.toISOString() }
-                    remaining = 0
-                }
-            }
-
-            if (idsToDelete.length > 0) {
-                const { error: deleteError } = await supabase
-                    .from('time_entries')
-                    .delete()
-                    .in('id', idsToDelete)
-
-                if (deleteError) {
-                    console.error('Error deleting time entries:', deleteError)
-                    throw deleteError
-                }
-            }
-
-            if (entryToShorten) {
-                const { error: shortenError } = await supabase
-                    .from('time_entries')
-                    .update({ end_time: entryToShorten.newEndTime })
-                    .eq('id', entryToShorten.id)
-
-                if (shortenError) {
-                    console.error('Error shortening time entry:', shortenError)
-                    throw shortenError
-                }
-            }
+            if (error) throw error
         }
-
         refreshCallbacks.forEach(cb => cb())
     }
 }))

@@ -1,5 +1,6 @@
 'use client'
 
+import { clipTime, dayBounds } from '@/lib/utils/timeSlices'
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Clock, X, Edit2, Plus, CheckSquare, Trash2 } from 'lucide-react'
@@ -37,7 +38,6 @@ interface DayEntry {
 export function MonthlyCalendar() {
     const [currentDate, setCurrentDate] = useState(new Date())
     const [dailyHours, setDailyHours] = useState<Record<string, number>>({})
-    const [isLoading, setIsLoading] = useState(false)
     const [selectedDay, setSelectedDay] = useState<Date | null>(null)
     const [dayEntries, setDayEntries] = useState<DayEntry[]>([])
     const [isDayLoading, setIsDayLoading] = useState(false)
@@ -46,18 +46,17 @@ export function MonthlyCalendar() {
     const [addMenuOpen, setAddMenuOpen] = useState(false)
     const [pendingLogDate, setPendingLogDate] = useState<string | null>(null)
     const addMenuRef = useRef<HTMLDivElement>(null)
-    const { openCreateModal, tasks } = useTaskStore()
+    const { openCreateModal } = useTaskStore()
     const { addToast } = useToast()
-    const prevTasksLengthRef = useRef(tasks.length)
-
-    // When a task is created while waiting to log time, auto-open ManualTimeDialog with it
     useEffect(() => {
-        if (pendingLogDate && tasks.length > prevTasksLengthRef.current) {
-            setAddDate(pendingLogDate)
-            setPendingLogDate(null)
-        }
-        prevTasksLengthRef.current = tasks.length
-    }, [tasks.length, pendingLogDate])
+        if (!pendingLogDate) return
+        return useTaskStore.subscribe((state, previous) => {
+            if (state.tasks.some(task => !task.id.startsWith('temp-') && !previous.tasks.some(old => old.id === task.id))) {
+                setAddDate(pendingLogDate)
+                setPendingLogDate(null)
+            }
+        })
+    }, [pendingLogDate])
 
     useEffect(() => {
         function handleClickOutside(e: MouseEvent) {
@@ -69,34 +68,41 @@ export function MonthlyCalendar() {
         return () => document.removeEventListener('mousedown', handleClickOutside)
     }, [])
 
-    const fetchMonthData = async () => {
-        setIsLoading(true)
-        const supabase = createClient()
+    const [revision, reloadMonth] = useState(0)
+    useEffect(() => {
+        const controller = new AbortController()
+        async function fetchMonthData() {
 
-        const monthStart = startOfMonth(currentDate)
-        const monthEnd = endOfMonth(currentDate)
+            const supabase = createClient()
 
-        const { data, error } = await supabase
-            .from('time_entries')
-            .select('start_time, end_time')
-            .gte('start_time', monthStart.toISOString())
-            .lte('start_time', monthEnd.toISOString())
+            const monthStart = startOfMonth(currentDate)
+            const monthEnd = endOfMonth(currentDate)
 
-        if (!error && data) {
-            const hoursMap: Record<string, number> = {}
-            data.forEach((entry: any) => {
-                if (!entry.end_time) return
-                const startDate = new Date(entry.start_time)
-                const dayKey = format(startDate, 'yyyy-MM-dd')
-                const durationInHours = Math.max(0, (new Date(entry.end_time).getTime() - startDate.getTime()) / 3600000)
-                hoursMap[dayKey] = (hoursMap[dayKey] || 0) + durationInHours
-            })
-            setDailyHours(hoursMap)
+            const { data, error } = await supabase
+                .from('time_entries')
+                .select('start_time, end_time')
+                .gt('end_time', monthStart.toISOString())
+                .lte('start_time', monthEnd.toISOString()).abortSignal(controller.signal)
+
+            if (!controller.signal.aborted && !error && data) {
+                const hoursMap: Record<string, number> = {}
+                data.forEach((entry: any) => {
+                    if (!entry.end_time) return
+                    let day = new Date(Math.max(+monthStart, Date.parse(entry.start_time)))
+                    while (day <= monthEnd && +day < Date.parse(entry.end_time)) {
+                        const bounds = dayBounds(day)
+                        const dayKey = format(day, 'yyyy-MM-dd')
+                        hoursMap[dayKey] = (hoursMap[dayKey] || 0) + clipTime(entry.start_time, entry.end_time, ...bounds) / 3600000
+                        day = bounds[1]
+                    }
+                })
+                setDailyHours(hoursMap)
+            }
+
         }
-        setIsLoading(false)
-    }
-
-    useEffect(() => { fetchMonthData() }, [currentDate])
+        void fetchMonthData()
+        return () => controller.abort()
+    }, [currentDate, revision])
 
     async function handleDayClick(day: Date) {
         if (selectedDay && isSameDay(day, selectedDay)) {
@@ -118,7 +124,7 @@ export function MonthlyCalendar() {
         const { data } = await (supabase
             .from('time_entries')
             .select(`
-                id,
+                id, task_id,
                 start_time,
                 end_time,
                 task:tasks(
@@ -126,7 +132,7 @@ export function MonthlyCalendar() {
                     project:projects(name, color)
                 )
             `)
-            .gte('start_time', dayStart.toISOString())
+            .gt('end_time', dayStart.toISOString())
             .lte('start_time', dayEnd.toISOString())
             .not('end_time', 'is', null)
             .order('start_time', { ascending: true }) as any)
@@ -137,7 +143,7 @@ export function MonthlyCalendar() {
                 task_id: e.task_id,
                 start_time: e.start_time,
                 end_time: e.end_time,
-                duration: (new Date(e.end_time).getTime() - new Date(e.start_time).getTime()) / 1000,
+                duration: clipTime(e.start_time, e.end_time, ...dayBounds(day)) / 1000,
                 task_title: e.task?.title || 'Untitled Task',
                 project_name: e.task?.project?.name || 'No project',
                 project_color: e.task?.project?.color || '#6366f1',
@@ -156,7 +162,7 @@ export function MonthlyCalendar() {
         } else {
             addToast('Entry deleted.', 'success')
             if (selectedDay) await handleDayClick(selectedDay)
-            await fetchMonthData()
+            reloadMonth(n => n + 1)
         }
     }
 
@@ -357,7 +363,7 @@ export function MonthlyCalendar() {
                 onClose={async () => {
                     setAddDate(null)
                     if (selectedDay) await handleDayClick(selectedDay)
-                    await fetchMonthData()
+                    reloadMonth(n => n + 1)
                 }}
                 preSelectedDate={addDate || undefined}
             />
@@ -369,7 +375,7 @@ export function MonthlyCalendar() {
                 onSaved={async () => {
                     setEditEntry(null)
                     if (selectedDay) await handleDayClick(selectedDay)
-                    await fetchMonthData()
+                    reloadMonth(n => n + 1)
                 }}
             />
         </div>
