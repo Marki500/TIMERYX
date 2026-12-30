@@ -321,7 +321,7 @@ export function TimesheetMonthView() {
         }
 
         if (!newEnd) return
-        const issue = await checkTimeRange(newStart, newEnd, entryId)
+        const issue = checkTimeRange(newStart, newEnd)
         if (issue) {
             useToast.getState().addToast(issue, 'error')
             return

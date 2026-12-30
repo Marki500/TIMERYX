@@ -56,7 +56,7 @@ export function ManualTime({ taskId, subtaskId, title, onSaved }: {
             const table = createClient().from('time_entries')
             const end = row ? Date.parse(row.start_time) + ms : finish ? Date.parse(finish) : Date.now()
             const start = row ? new Date(row.start_time) : new Date(end - ms)
-            const issue = await checkTimeRange(start, new Date(end), row?.id)
+            const issue = checkTimeRange(start, new Date(end))
             if (issue) return setError(issue)
             const from = start.toISOString()
             const until = new Date(end).toISOString()

@@ -55,7 +55,7 @@ function EntryForm({ isOpen, onClose, entry, onSaved }: EditTimeEntryDialogProps
         const newStart = new Date(date + 'T00:00:00')
         newStart.setHours(original.getHours(), original.getMinutes(), original.getSeconds(), original.getMilliseconds())
         const newEnd = new Date(+newStart + totalSeconds * 1000 + (totalSeconds === Math.floor(duration / 60000) * 60 ? duration % 60000 : 0))
-        const issue = await checkTimeRange(newStart, newEnd, entry.id)
+        const issue = checkTimeRange(newStart, newEnd)
         if (issue) {
             addToast(issue, 'error')
             setIsSubmitting(false)

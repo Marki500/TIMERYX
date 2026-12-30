@@ -204,7 +204,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
         const startTime = new Date(date)
         const endTime = new Date(startTime.getTime() + durationSeconds * 1000)
 
-        const issue = await checkTimeRange(startTime, endTime)
+        const issue = checkTimeRange(startTime, endTime)
         if (issue) throw new Error(issue)
         const { error } = await supabase.rpc('add_manual_time_entry', {
             p_task_id: taskId,
@@ -232,7 +232,7 @@ export const useTimerStore = create<TimerState>((set, get) => ({
             if (!user) throw new Error('Not authenticated')
             const end = new Date()
             const start = new Date(end.getTime() - diff * 1000)
-            const issue = await checkTimeRange(start, end)
+            const issue = checkTimeRange(start, end)
             if (issue) throw new Error(issue)
             const { error } = await supabase.rpc('add_manual_time_entry', {
                 p_task_id: taskId,
