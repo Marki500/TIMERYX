@@ -125,3 +125,19 @@
     animation: shimmer 2s linear infinite;
   }
 }
+
+/* The activity view shares a single surface with its task list. */
+.workspace-ambience:has(+ div [data-activity]) {
+  display: none;
+}
+.workspace-body:has(> [data-activity]) {
+  background: #141618;
+  border-radius: 1rem;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+@media (max-width: 640px) {
+  .workspace-body:has(> [data-activity]) {
+    padding: 1rem;
+  }
+}

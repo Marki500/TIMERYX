@@ -158,7 +158,7 @@ export function useDashboardData() {
                         new Date(b).getTime() - new Date(a).getTime()
                     )
 
-                    let currentDate = new Date()
+                    const currentDate = new Date()
                     currentDate.setHours(0, 0, 0, 0)
 
                     for (const day of sortedDays) {

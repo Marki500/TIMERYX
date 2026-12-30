@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslation } from '@/stores/useLocaleStore'
 import { motion } from 'framer-motion'
 import { LayoutList, KanbanSquare, CalendarDays } from 'lucide-react'
 import { useTaskStore, ViewMode } from '@/stores/useTaskStore'
@@ -12,10 +13,11 @@ interface ViewSwitcherProps {
 export function ViewSwitcher({ excludedViews = [] }: ViewSwitcherProps) {
     const { viewMode, setViewMode } = useTaskStore()
 
+    const es = useTranslation().locale === 'es'
     const allViews: { id: ViewMode; label: string; icon: any }[] = [
-        { id: 'table', label: 'List', icon: LayoutList },
-        { id: 'kanban', label: 'Board', icon: KanbanSquare },
-        { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+        { id: 'table', label: es ? 'Lista' : 'List', icon: LayoutList },
+        { id: 'kanban', label: es ? 'Tablero' : 'Board', icon: KanbanSquare },
+        { id: 'calendar', label: es ? 'Calendario' : 'Calendar', icon: CalendarDays },
     ]
 
     const views = allViews.filter(view => !excludedViews.includes(view.id))
@@ -23,7 +25,7 @@ export function ViewSwitcher({ excludedViews = [] }: ViewSwitcherProps) {
     return (
         <div className="flex p-1 bg-black/20 backdrop-blur-md rounded-xl border border-white/5">
             {views.map((view) => {
-                const isActive = viewMode === view.id
+                const isActive = (excludedViews.includes(viewMode) ? views[0]?.id : viewMode) === view.id
                 const Icon = view.icon
 
                 return (

@@ -1,179 +1,154 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useTaskStore } from '@/stores/useTaskStore'
+import Link from 'next/link'
+import { ArrowUpRight, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useDashboardStore } from '@/stores/useDashboardStore'
 import { useUserStore } from '@/stores/useUserStore'
-import { createClient } from '@/lib/supabase/client'
-import { TaskTable } from '@/components/tasks/TaskTable'
-import { TaskKanban } from '@/components/tasks/TaskKanban'
-import { TaskCalendar } from '@/components/tasks/TaskCalendar'
-import { ViewSwitcher } from '@/components/tasks/ViewSwitcher'
-import { CreateTaskDialog } from '@/components/tasks/CreateTaskDialog'
-
-import { useProjectStore } from '@/stores/useProjectStore'
-import { formatDuration } from '@/lib/utils'
-
-import { WeeklyActivityChart } from '@/components/dashboard/WeeklyActivityChart'
-import { RecentActivity } from '@/components/dashboard/RecentActivity'
-import { WeeklyActivityChartWrapper, RecentActivityWrapper } from '@/components/dashboard/DashboardDataWrappers'
-import { ActivityChartSkeleton, RecentActivitySkeleton, DashboardStatsSkeleton } from '@/components/dashboard/DashboardSkeletons'
-import { useDashboardData } from '@/hooks/useDashboardData'
-import { Suspense } from 'react'
-
+import { useTaskStore } from '@/stores/useTaskStore'
 import { useTranslation } from '@/stores/useLocaleStore'
+import { createClient } from '@/lib/supabase/client'
+import { clipTime, dayBounds, weekDays } from '@/lib/utils/timeSlices'
+import { TaskCalendar } from '@/components/tasks/TaskCalendar'
+import { TaskTable } from '@/components/tasks/TaskTable'
+import { ViewSwitcher } from '@/components/tasks/ViewSwitcher'
+
+type Entry = {
+    id: string
+    start_time: string
+    end_time: string
+    description: string | null
+    tasks: { title: string; projects: { name: string } }
+}
+
+function time(ms: number) {
+    const minutes = Math.floor(ms / 60000)
+    if (!minutes && ms > 0) return '<1 min'
+    return Math.floor(minutes / 60) + ' h ' + String(minutes % 60).padStart(2, '0') + ' min'
+}
 
 export default function DashboardPage() {
-    const { t, locale } = useTranslation()
-    const { tasks, fetchTasks, createTask, viewMode, openCreateModal } = useTaskStore()
-    const { currentWorkspace, profile } = useUserStore()
-    const { projects, fetchProjects } = useProjectStore()
-    const { productivityStats, refresh } = useDashboardData()
-    const supabase = createClient()
-
-    const [greetingKey, setGreetingKey] = useState('dashboard.greeting_morning')
+    const { locale, t } = useTranslation()
+    const es = locale === 'es'
+    const workspace = useUserStore(s => s.currentWorkspace?.id)
+    const user = useUserStore(s => s.profile?.id)
+    const revision = useDashboardStore(s => s.refreshTrigger)
+    const fetchTasks = useTaskStore(s => s.fetchTasks)
+    const view = useTaskStore(s => s.viewMode)
+    const create = useTaskStore(s => s.openCreateModal)
+    const [offset, setOffset] = useState(0)
+    const [today, setToday] = useState(() => dayBounds(new Date())[0].getTime())
+    const [result, setResult] = useState<{ key: string; entries: Entry[] | null }>()
+    const anchor = new Date(today)
+    anchor.setDate(anchor.getDate() + offset * 7)
+    const days = weekDays(anchor)
+    const start = days[0].toISOString()
+    const end = dayBounds(days[6])[1].toISOString()
+    const key = [user, workspace, start, today].join('/')
+    const rows = result?.key === key ? result.entries : undefined
+    const refresh = useDashboardStore(s => s.triggerRefresh)
 
     useEffect(() => {
-        if (currentWorkspace) {
-            fetchTasks()
-            fetchProjects(currentWorkspace.id)
-            refresh() // Fetch dashboard stats/data
+        if (workspace) void fetchTasks()
+    }, [workspace, fetchTasks])
+
+    useEffect(() => {
+        const tick = () => setToday(dayBounds(new Date())[0].getTime())
+        const timer = setInterval(tick, 30000)
+        window.addEventListener('focus', refresh)
+        return () => { clearInterval(timer); window.removeEventListener('focus', refresh) }
+    }, [refresh])
+
+    useEffect(() => {
+        if (!workspace || !user) return
+        const controller = new AbortController()
+        async function readWeek(workspaceId: string, userId: string) {
+            const db = createClient()
+            const entries: Entry[] = []
+            const cutoff = new Date(Math.min(Date.now(), Date.parse(end))).toISOString()
+            for (;;) {
+                const { data, error } = await db.from('time_entries')
+                    .select('id,start_time,end_time,description,tasks!inner(title,projects!inner(name,workspace_id))')
+                    .eq('user_id', userId).eq('tasks.projects.workspace_id', workspaceId)
+                    .gt('end_time', start).lt('start_time', cutoff)
+                    .order('start_time', { ascending: false }).order('id')
+                    .range(entries.length, entries.length + 499).abortSignal(controller.signal)
+                    .returns<Entry[]>()
+                if (controller.signal.aborted) return
+                if (error) throw error
+                entries.push(...data)
+                if (data.length < 500) break
+            }
+            setResult({ key, entries: entries.map(e => ({ ...e, end_time: new Date(Math.min(Date.parse(e.end_time), Date.parse(cutoff))).toISOString() })) })
         }
-    }, [currentWorkspace, refresh, fetchTasks, fetchProjects])
+        void readWeek(workspace, user).catch(() => {
+            if (!controller.signal.aborted) setResult({ key, entries: null })
+        })
+        return () => controller.abort()
+    }, [workspace, user, start, end, key, revision])
 
-    useEffect(() => {
-        const hour = new Date().getHours()
-        if (hour < 12) setGreetingKey('dashboard.greeting_morning')
-        else if (hour < 20) setGreetingKey('dashboard.greeting_afternoon')
-        else setGreetingKey('dashboard.greeting_evening')
-    }, [])
-
-    // Ensure we don't get stuck in Kanban view since it's disabled here
-    useEffect(() => {
-        if (viewMode === 'kanban') {
-            useTaskStore.getState().setViewMode('table')
-        }
-    }, [viewMode])
-
-    // Calculate Stats
-    const totalDuration = tasks.reduce((acc, t) => acc + (t.total_duration || 0), 0)
-    const activeProjects = projects.length // Simple count for now
-    const pendingTasks = tasks.filter(t => t.status !== 'done' && t.status !== 'cancelled').length
-    const highPriorityTasks = tasks.filter(t => t.priority === 'high' && t.status !== 'done').length
-
-    const handleDateClick = (date: Date) => {
-        openCreateModal(date)
-    }
-
+    const values = days.map(day => (rows ?? []).reduce((sum, e) => sum + clipTime(e.start_time, e.end_time, ...dayBounds(day)), 0))
+    const peak = Math.max(1, ...values)
+    const total = values.reduce((a, b) => a + b, 0)
+    const short = (day: Date) => day.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+    const control = 'rounded-md p-2 text-zinc-300 hover:bg-white/10 disabled:opacity-30'
     return (
-        <div className="space-y-8 pb-12">
-            {/* Welcome Section with Date */}
-            <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-4">
-                <div>
-                    <p className="text-zinc-500 font-medium mb-1">
-                        {new Date().toLocaleDateString(locale === 'es' ? 'es-ES' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' })}
-                    </p>
-                    <h1 className="text-4xl md:text-5xl font-bold text-white tracking-tight">
-                        {t(greetingKey)}, <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary-400 to-indigo-400">
-                            {(profile as any)?.display_name || profile?.email?.split('@')[0] || 'User'}
-                        </span>
-                    </h1>
-                </div>
-                <div className="flex items-center gap-4">
-                    <button
-                        onClick={() => openCreateModal()}
-                        className="px-6 py-3 bg-white text-black font-bold rounded-full hover:bg-zinc-200 transition-all hover:scale-105 shadow-xl shadow-white/5 active:scale-95"
-                    >
-                        + {t('common.new_task')}
+        <div data-activity className="mx-auto max-w-[1360px] text-zinc-100">
+            <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+                <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{es ? 'Mi actividad' : 'My activity'}</h1>
+                <div className="flex flex-wrap items-center gap-4 text-sm">
+                    <Link href="/control-horario" className="flex items-center gap-1 text-zinc-300 hover:text-white">{es ? 'Control horario' : 'Attendance'} <ArrowUpRight size={15}/></Link>
+                    <button onClick={() => create()} className="flex items-center gap-2 rounded-lg bg-zinc-100 px-3 py-2 font-medium text-zinc-950 hover:bg-white">
+                        <Plus size={16}/>{t('common.new_task')}
                     </button>
                 </div>
+            </header>
+            <div className="flex flex-wrap items-center gap-2 pt-4 text-sm">
+                <button className={control} aria-label={es ? 'Semana anterior' : 'Previous week'} onClick={() => setOffset(n => n - 1)}><ChevronLeft size={17}/></button>
+                <span suppressHydrationWarning className="font-medium tabular-nums">{short(days[0])} – {short(days[6])} {days[6].getFullYear()}</span>
+                <button className={control} disabled={!offset} aria-label={es ? 'Semana siguiente' : 'Next week'} onClick={() => setOffset(n => n + 1)}><ChevronRight size={17}/></button>
+                {!!offset && <button className="text-teal-300 hover:underline" onClick={() => setOffset(0)}>{es ? 'Esta semana' : 'This week'}</button>}
             </div>
-
-            {/* Main Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {/* Current Streak */}
-                <div className="p-6 rounded-3xl bg-gradient-to-br from-amber-500/10 to-orange-500/10 border border-amber-500/20 backdrop-blur-sm relative overflow-hidden group">
-                    {/* Glow effect */}
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/20 rounded-full blur-3xl -mr-16 -mt-16 transition-opacity group-hover:opacity-75" />
-
-                    <h3 className="text-zinc-400 font-medium mb-1 relative z-10">{t('dashboard.current_streak')}</h3>
-                    <div className="text-4xl font-bold text-white mb-2 font-mono tracking-tight relative z-10">
-                        {productivityStats.currentStreak} 🔥
+            {rows === null ? <p role="alert" className="py-8">{es ? 'No se pudo cargar la semana.' : 'Unable to load week.'} <button className="underline" onClick={refresh}>{es ? 'Reintentar' : 'Retry'}</button></p>
+            : rows === undefined ? <p role="status" className="py-12 text-zinc-400">{es ? 'Cargando actividad…' : 'Loading activity…'}</p>
+            : <div className="grid gap-8 pb-8 pt-4 lg:grid-cols-[1.25fr_1fr]">
+                <section className="min-w-0">
+                    <h2 className="text-sm text-zinc-400">{es ? 'Tiempo registrado en tareas' : 'Time logged on tasks'}</h2>
+                    <p className="mt-1 text-3xl font-medium tracking-tight tabular-nums">{time(total)}</p>
+                    <div className="mt-6 grid grid-cols-7 gap-1">
+                        {days.map((day, i) => <div key={day.getTime()} className="flex flex-col items-center text-xs tabular-nums" title={time(values[i])}>
+                            <span className="text-zinc-300">{values[i] ? Math.floor(values[i]/3600000) + ':' + String(Math.floor(values[i]/60000)%60).padStart(2,'0') : '–'}</span>
+                            <div className="my-2 flex h-24 w-2/3 max-w-10 items-end rounded-sm bg-white/5">
+                                <div className={'w-full rounded-sm ' + (day.getTime() === today ? 'bg-teal-300' : 'bg-teal-600')} style={{height: values[i] ? Math.max(2, values[i] / peak * 100) + '%' : 0}}/>
+                            </div>
+                            <span className={day.getTime() === today ? 'text-teal-300' : 'text-zinc-400'}>{day.toLocaleDateString(locale, { weekday: 'short' })}</span>
+                        </div>)}
                     </div>
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/10 text-xs font-bold text-amber-300 border border-amber-500/20 relative z-10">
-                        <span>{productivityStats.currentStreak === 1 ? t('dashboard.consecutive_days_one') : t('dashboard.consecutive_days_other')}</span>
+                </section>
+                <section className="min-w-0 lg:border-l lg:border-white/10 lg:pl-8">
+                    <div className="flex items-center justify-between gap-2 pb-2">
+                        <h2 className="font-medium">{es ? 'Últimos registros' : 'Recent entries'}</h2>
+                        <Link className="text-sm text-teal-300 hover:underline" href="/timesheet">{es ? 'Ver todos' : 'View all'}</Link>
                     </div>
-                </div>
-
-                {/* Average Daily Hours */}
-                <div className="p-6 rounded-3xl bg-gradient-to-br from-indigo-500/10 to-blue-500/10 border border-indigo-500/20 backdrop-blur-sm relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/20 rounded-full blur-3xl -mr-16 -mt-16 transition-opacity group-hover:opacity-75" />
-
-                    <h3 className="text-zinc-400 font-medium mb-1 relative z-10">{t('dashboard.daily_average')}</h3>
-                    <div className="text-4xl font-bold text-white mb-2 font-mono tracking-tight relative z-10">
-                        {productivityStats.averageDailyHours.toFixed(1)}h
-                    </div>
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/10 text-xs font-bold text-indigo-300 border border-indigo-500/20 relative z-10">
-                        <span>{t('dashboard.last_7_days')}</span>
-                    </div>
-                </div>
-
-                {/* Most Productive Day */}
-                <div className="p-6 rounded-3xl bg-gradient-to-br from-emerald-500/10 to-teal-500/10 border border-emerald-500/20 backdrop-blur-sm relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/20 rounded-full blur-3xl -mr-16 -mt-16 transition-opacity group-hover:opacity-75" />
-
-                    <h3 className="text-zinc-400 font-medium mb-1 relative z-10">{t('dashboard.most_productive_day')}</h3>
-                    <div className="text-2xl font-bold text-white mb-2 relative z-10">{productivityStats.mostProductiveDay}</div>
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-xs font-bold text-emerald-300 border border-emerald-500/20 relative z-10">
-                        <span>{t('dashboard.this_week')}</span>
-                    </div>
-                </div>
-
-                {/* Tasks Completed This Week */}
-                <div className="p-6 rounded-3xl bg-gradient-to-br from-purple-500/10 to-pink-500/10 border border-purple-500/20 backdrop-blur-sm relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/20 rounded-full blur-3xl -mr-16 -mt-16 transition-opacity group-hover:opacity-75" />
-
-                    <h3 className="text-zinc-400 font-medium mb-1 relative z-10">{t('dashboard.completed_tasks')}</h3>
-                    <div className="text-4xl font-bold text-white mb-2 relative z-10">{productivityStats.tasksCompletedThisWeek}</div>
-                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-purple-500/10 text-xs font-bold text-purple-300 border border-purple-500/20 relative z-10">
-                        <span>{t('dashboard.this_week')}</span>
-                    </div>
-                </div>
-            </div>
-
-            {/* Activity Chart & Tasks Layout */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-2 h-[350px] lg:h-[450px]">
-                    <Suspense fallback={<ActivityChartSkeleton />}>
-                        <WeeklyActivityChartWrapper />
-                    </Suspense>
-                </div>
-                <div className="h-[350px] lg:h-[450px]">
-                    <Suspense fallback={<RecentActivitySkeleton />}>
-                        <RecentActivityWrapper />
-                    </Suspense>
-                </div>
-            </div>
-
-            {/* Task Management Section - Full Width */}
-            <div className="space-y-6 pt-4">
-                <div className="flex items-center justify-between">
-                    <h2 className="text-2xl font-bold text-white">{t('dashboard.project_tasks')}</h2>
+                    {!rows.length && <p className="py-6 text-sm text-zinc-400">{es ? 'Sin registros cerrados esta semana.' : 'No completed entries this week.'}</p>}
+                    <ul className="divide-y divide-white/10">
+                        {rows.slice(0,4).map(e => <li key={e.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                            <div className="min-w-0">
+                                <p className="truncate" title={e.tasks.title}>{e.tasks.title}</p>
+                                <p className="truncate text-xs text-zinc-400">{short(new Date(e.start_time))} · {e.tasks.projects.name}{e.description && ' · ' + e.description}</p>
+                            </div>
+                            <span className="shrink-0 tabular-nums">{time(clipTime(e.start_time, e.end_time, days[0], new Date(end)))}</span>
+                        </li>)}
+                    </ul>
+                </section>
+            </div>}
+            <section className="space-y-4 border-t border-white/10 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="text-xl font-semibold tracking-tight">{t('dashboard.project_tasks')}</h2>
                     <ViewSwitcher excludedViews={['kanban']} />
                 </div>
-
-
-                <div className="min-h-[400px]">
-                    {viewMode === 'table' && <TaskTable />}
-                    {viewMode === 'calendar' && (
-                        <TaskCalendar onDateClick={handleDateClick} />
-                    )}
-                </div>
-            </div>
-
-            {/* If we remove the grid above, we can just stack them with better spacing */}
-            <div className="space-y-6">
-                {/* Re-layouting to keep it simple as per V1 */}
-            </div>
+                {workspace && (view === 'calendar' ? <TaskCalendar workspaceId={workspace} onDateClick={date => create(date)} /> : <TaskTable workspaceId={workspace} />)}
+            </section>
         </div>
     )
 }

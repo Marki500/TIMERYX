@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslation } from '@/stores/useLocaleStore'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { MoreHorizontal, Play, CheckCircle2, Circle, AlertCircle, Edit2, Trash2, Search, ArrowUpDown, Clock } from 'lucide-react'
@@ -19,11 +20,14 @@ import { ProjectIcon } from '@/components/ui/ProjectIcon'
 
 type Task = Database['public']['Tables']['tasks']['Row']
 
-export function TaskTable() {
-    const { tasks, isLoading } = useTaskStore()
+export function TaskTable({ workspaceId }: { workspaceId?: string }) {
+    const es = useTranslation().locale === 'es'
+    const { tasks: allTasks, isLoading } = useTaskStore()
     const startTimer = useTimerStore(state => state.startTimer)
     const timerIsLoading = useTimerStore(state => state.isLoading)
     const { projects } = useProjectStore()
+    const ids = new Set(projects.filter(p => p.workspace_id === workspaceId).map(p => p.id))
+    const tasks = workspaceId ? allTasks.filter(task => ids.has(task.project_id)) : allTasks
     const { currentWorkspace } = useUserStore()
     const [editingTask, setEditingTask] = useState<Task | null>(null)
     const [deletingTaskId, setDeletingTaskId] = useState<string | null>(null)
@@ -70,18 +74,18 @@ export function TaskTable() {
             return (a.title || '').localeCompare(b.title || '') * modifier
         })
 
-    if (isLoading) return <div className="text-white/50 p-8">Loading tasks...</div>
+    if (isLoading) return <div className="text-white/50 p-8">{es ? 'Cargando tareas…' : 'Loading tasks...'}</div>
 
     if (tasks.length === 0) {
         return (
             <>
                 <div className="flex flex-col items-center justify-center h-64 border border-dashed border-white/10 rounded-3xl bg-white/[0.02]">
-                    <p className="text-zinc-500 mb-4">No tasks found</p>
+                    <p className="text-zinc-500 mb-4">{es ? 'No hay tareas' : 'No tasks found'}</p>
                     <button
                         onClick={() => useTaskStore.getState().openCreateModal()}
                         className="px-4 py-2 bg-primary-600 text-white rounded-lg text-sm hover:bg-primary-500 transition-colors"
                     >
-                        Create your first task
+                        {es ? 'Crear la primera tarea' : 'Create your first task'}
                     </button>
                 </div>
             </>
@@ -102,10 +106,10 @@ export function TaskTable() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-white transition-colors" size={16} />
                 <input
                     type="text"
-                    placeholder="Search tasks by name..."
+                    placeholder={es ? "Buscar tareas" : "Search tasks"}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full bg-white/[0.03] border border-white/5 rounded-2xl pl-10 pr-4 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:bg-white/[0.05] focus:border-white/10 transition-all shadow-sm"
+                    className="w-full bg-white/[0.03] border border-white/5 rounded-2xl pl-10 pr-4 py-3 text-sm text-white placeholder-zinc-400 focus:outline-none focus:bg-white/[0.05] focus:border-white/10 transition-all shadow-sm"
                 />
             </div>
 
@@ -116,24 +120,24 @@ export function TaskTable() {
                         <thead className="bg-white/5 text-zinc-400 text-xs font-medium uppercase tracking-wider">
                             <tr>
                                 <th className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('title')}>
-                                    <div className="flex items-center gap-1">Task {sortConfig?.key === 'title' && <ArrowUpDown size={12} />}</div>
+                                    <div className="flex items-center gap-1">{es ? 'Tarea' : 'Task'} {sortConfig?.key === 'title' && <ArrowUpDown size={12} />}</div>
                                 </th>
                                 <th className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('project')}>
-                                    <div className="flex items-center gap-1">Project {sortConfig?.key === 'project' && <ArrowUpDown size={12} />}</div>
+                                    <div className="flex items-center gap-1">{es ? 'Proyecto' : 'Project'} {sortConfig?.key === 'project' && <ArrowUpDown size={12} />}</div>
                                 </th>
                                 <th className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('status')}>
-                                    <div className="flex items-center gap-1">Status {sortConfig?.key === 'status' && <ArrowUpDown size={12} />}</div>
+                                    <div className="flex items-center gap-1">{es ? 'Estado' : 'Status'} {sortConfig?.key === 'status' && <ArrowUpDown size={12} />}</div>
                                 </th>
                                 <th className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('priority')}>
-                                    <div className="flex items-center gap-1">Priority {sortConfig?.key === 'priority' && <ArrowUpDown size={12} />}</div>
+                                    <div className="flex items-center gap-1">{es ? 'Prioridad' : 'Priority'} {sortConfig?.key === 'priority' && <ArrowUpDown size={12} />}</div>
                                 </th>
                                 <th className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('duration')}>
-                                    <div className="flex items-center gap-1">Duration {sortConfig?.key === 'duration' && <ArrowUpDown size={12} />}</div>
+                                    <div className="flex items-center gap-1">{es ? 'Duración' : 'Duration'} {sortConfig?.key === 'duration' && <ArrowUpDown size={12} />}</div>
                                 </th>
                                 <th className="px-6 py-4 cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('dueDate')}>
-                                    <div className="flex items-center gap-1">Due Date {sortConfig?.key === 'dueDate' && <ArrowUpDown size={12} />}</div>
+                                    <div className="flex items-center gap-1">{es ? 'Vencimiento' : 'Due Date'} {sortConfig?.key === 'dueDate' && <ArrowUpDown size={12} />}</div>
                                 </th>
-                                <th className="px-6 py-4 text-right">Actions</th>
+                                <th className="px-6 py-4 text-right">{es ? 'Acciones' : 'Actions'}</th>
                             </tr>
                         </thead>
                         <motion.tbody

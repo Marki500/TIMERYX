@@ -20,12 +20,18 @@ import { useTaskStore } from '@/stores/useTaskStore'
 import { cn } from '@/lib/utils'
 import { TaskSubtasksTrigger } from './TaskSubtasks'
 
+import { useProjectStore } from '@/stores/useProjectStore'
+
 interface TaskCalendarProps {
+    workspaceId?: string
     onDateClick?: (date: Date) => void
 }
 
-export function TaskCalendar({ onDateClick }: TaskCalendarProps) {
-    const { tasks } = useTaskStore()
+export function TaskCalendar({ onDateClick, workspaceId }: TaskCalendarProps) {
+    const allTasks = useTaskStore(s => s.tasks)
+    const projects = useProjectStore(s => s.projects)
+    const ids = new Set(projects.filter(p => p.workspace_id === workspaceId).map(p => p.id))
+    const tasks = workspaceId ? allTasks.filter(task => ids.has(task.project_id)) : allTasks
     const [currentMonth, setCurrentMonth] = useState(new Date())
     const [selectedDate, setSelectedDate] = useState<Date | null>(null)
 

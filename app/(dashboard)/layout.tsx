@@ -74,9 +74,8 @@ export default async function DashboardLayout({
         }
     } else {
         // No workspaces found. Auto-create one for onboarding.
-        const slug = `workspace-${Math.random().toString(36).substring(7)}`
+        const slug = `workspace-${user.id}`
         await (supabase.rpc as any)('create_workspace', {
-            // @ts-ignore
             p_name: 'My Workspace',
             p_slug: slug
         })
@@ -93,7 +92,7 @@ export default async function DashboardLayout({
         >
             <div className="flex h-screen w-full bg-background text-foreground overflow-hidden font-sans selection:bg-primary-500/30 relative">
                 {/* Background Ambience - Auroras */}
-                <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+                <div className="workspace-ambience fixed inset-0 pointer-events-none z-0 overflow-hidden">
                     <div className="absolute top-[-20%] left-[-10%] w-[70%] h-[70%] bg-gradient-to-br from-indigo-500/30 via-blue-500/20 to-transparent rounded-full blur-3xl" />
                     <div className="absolute bottom-[-10%] right-[-5%] w-[60%] h-[60%] bg-gradient-to-tl from-purple-500/30 via-primary-500/20 to-transparent rounded-full blur-3xl" />
                     <div className="absolute top-[20%] right-[20%] w-[40%] h-[40%] bg-blue-400/10 rounded-full blur-3xl" />
@@ -131,7 +130,7 @@ export default async function DashboardLayout({
 
                         {/* Content Area */}
                         <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-32 relative z-10 custom-scrollbar">
-                            <div className="min-h-full bg-[#0a0a0a]/80 backdrop-blur-md border border-white/10 rounded-[2.5rem] p-6 md:p-8 shadow-2xl relative ring-1 ring-white/5">
+                            <div className="workspace-body min-h-full bg-[#0a0a0a]/80 backdrop-blur-md border border-white/10 rounded-[2.5rem] p-6 md:p-8 shadow-2xl relative ring-1 ring-white/5">
                                 {children}
                             </div>
                         </div>
