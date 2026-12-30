@@ -201,7 +201,7 @@ export default function ClientInvitePage() {
                                 <div className="w-16 h-16 rounded-full bg-gradient-to-br from-primary-500 to-blue-500 mx-auto mb-4 flex items-center justify-center">
                                     <div className="w-8 h-8 rounded-full" style={{ backgroundColor: project.project_color }} />
                                 </div>
-                                <h1 className="text-2xl font-bold text-white mb-2">You've been invited!</h1>
+                                <h1 className="text-2xl font-bold text-white mb-2">You&apos;ve been invited!</h1>
                                 <p className="text-zinc-400">
                                     to view <span className="text-white font-semibold">{project.project_name}</span>
                                 </p>

@@ -112,7 +112,7 @@ export default function ClientDashboard() {
                     Welcome back, {userName}
                 </h1>
                 <p className="text-zinc-400">
-                    Here's an overview of your projects
+                    Here&apos;s an overview of your projects
                 </p>
             </motion.div>
 
@@ -178,7 +178,7 @@ export default function ClientDashboard() {
                     <div className="text-center py-12 bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl">
                         <FolderKanban size={48} className="mx-auto mb-4 text-zinc-600" />
                         <p className="text-zinc-400 mb-2">No projects assigned yet</p>
-                        <p className="text-sm text-zinc-500">You'll see your projects here once you're invited to them</p>
+                        <p className="text-sm text-zinc-500">You&apos;ll see your projects here once you&apos;re invited to them</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

@@ -12,15 +12,20 @@ import { useToast } from '@/stores/useToast'
 import { useRouter } from 'next/navigation'
 
 export function WorkspaceSection() {
+    const id = useUserStore(s => s.currentWorkspace?.id)
+    return <WorkspaceForm key={id} />
+}
+
+function WorkspaceForm() {
     const { currentWorkspace, setCurrentWorkspace, workspaces, setWorkspaces } = useUserStore()
     const { projects } = useProjectStore()
     const { addToast } = useToast()
     const router = useRouter()
 
     // Form State
-    const [workspaceName, setWorkspaceName] = useState('')
-    const [description, setDescription] = useState('')
-    const [color, setColor] = useState('#3B82F6')
+    const [workspaceName, setWorkspaceName] = useState(currentWorkspace?.name ?? '')
+    const [description, setDescription] = useState(currentWorkspace?.description ?? '')
+    const [color, setColor] = useState(currentWorkspace?.color ?? '#3B82F6')
     const [defaultProjectId, setDefaultProjectId] = useState('')
     const [workingHoursStart, setWorkingHoursStart] = useState('09:00')
     const [workingHoursEnd, setWorkingHoursEnd] = useState('17:00')
@@ -53,9 +58,6 @@ export function WorkspaceSection() {
         }
 
         if (currentWorkspace) {
-            setWorkspaceName(currentWorkspace.name)
-            setDescription(currentWorkspace.description || '')
-            setColor(currentWorkspace.color || '#3B82F6')
             fetchUserRole()
         }
     }, [currentWorkspace])

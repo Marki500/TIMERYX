@@ -45,7 +45,59 @@ export function ProjectChat({ projectId, userType }: ProjectChatProps) {
 
     // Load messages
     useEffect(() => {
-        loadMessages()
+        async function loadMessages() {
+
+            // First, get messages
+            const { data: messagesData, error: messagesError } = await (supabase
+                .from('project_messages')
+                .select('*')
+                .eq('project_id', projectId)
+                .order('created_at', { ascending: false })
+                .limit(100) as any)
+
+            if (messagesError || !messagesData) {
+                console.error('Error loading messages:', messagesError)
+                setLoading(false)
+                return
+            }
+
+            // Get unique user IDs
+            const userIds: string[] = [...new Set(messagesData.map((m: any) => m.user_id).filter(Boolean) as string[])]
+
+            // Fetch profiles for these users
+            const { data: profilesData } = await (supabase
+                .from('profiles')
+                .select('id, full_name, display_name, avatar_url')
+                .in('id', userIds) as any)
+
+            // Check which users are workspace members
+            const { data: membersData } = await (supabase
+                .from('workspace_members')
+                .select('user_id')
+                .in('user_id', userIds) as any)
+
+            const memberIds = new Set(membersData?.map((m: any) => m.user_id) || [])
+
+            // Create a map of user_id -> profile with role
+            const profilesMap = new Map(
+                profilesData?.map((p: any) => [p.id, {
+                    ...p,
+                    // Prioritize display_name, fallback to full_name
+                    full_name: (p as any).display_name || p.full_name,
+                    role: memberIds.has(p.id) ? 'member' : 'client'
+                }]) || []
+            )
+
+            // Combine messages with profiles
+            const messagesWithProfiles = messagesData.reverse().map((msg: any) => ({
+                ...msg,
+                profiles: msg.guest_name ? { full_name: msg.guest_name, role: 'client' } : profilesMap.get(msg.user_id)
+            }))
+
+            setMessages(messagesWithProfiles)
+            setLoading(false)
+        }
+        void loadMessages()
 
         // Subscribe to realtime updates
         const channel = supabase
@@ -81,59 +133,7 @@ export function ProjectChat({ projectId, userType }: ProjectChatProps) {
     }, [messages])
 
 
-    const loadMessages = async () => {
-        setLoading(true)
 
-        // First, get messages
-        const { data: messagesData, error: messagesError } = await (supabase
-            .from('project_messages')
-            .select('*')
-            .eq('project_id', projectId)
-            .order('created_at', { ascending: false })
-            .limit(100) as any)
-
-        if (messagesError || !messagesData) {
-            console.error('Error loading messages:', messagesError)
-            setLoading(false)
-            return
-        }
-
-        // Get unique user IDs
-        const userIds: string[] = [...new Set(messagesData.map((m: any) => m.user_id).filter(Boolean) as string[])]
-
-        // Fetch profiles for these users
-        const { data: profilesData } = await (supabase
-            .from('profiles')
-            .select('id, full_name, display_name, avatar_url')
-            .in('id', userIds) as any)
-
-        // Check which users are workspace members
-        const { data: membersData } = await (supabase
-            .from('workspace_members')
-            .select('user_id')
-            .in('user_id', userIds) as any)
-
-        const memberIds = new Set(membersData?.map((m: any) => m.user_id) || [])
-
-        // Create a map of user_id -> profile with role
-        const profilesMap = new Map(
-            profilesData?.map((p: any) => [p.id, {
-                ...p,
-                // Prioritize display_name, fallback to full_name
-                full_name: (p as any).display_name || p.full_name,
-                role: memberIds.has(p.id) ? 'member' : 'client'
-            }]) || []
-        )
-
-        // Combine messages with profiles
-        const messagesWithProfiles = messagesData.reverse().map((msg: any) => ({
-            ...msg,
-            profiles: msg.guest_name ? { full_name: msg.guest_name, role: 'client' } : profilesMap.get(msg.user_id)
-        }))
-
-        setMessages(messagesWithProfiles)
-        setLoading(false)
-    }
 
     const sendMessage = async () => {
         if (!newMessage.trim() || sending) return

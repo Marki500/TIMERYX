@@ -2,7 +2,7 @@
 
 import { ModalPortal } from '@/components/ui/ModalPortal'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { X, Globe } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useProjectStore } from '@/stores/useProjectStore'
@@ -18,6 +18,11 @@ const COLORS = [
 ]
 
 export function EditProjectDialog({ isOpen, onClose, project }: EditProjectDialogProps) {
+    if (!isOpen) return null
+    return <ProjectForm key={project.id} project={project} isOpen={isOpen} onClose={onClose} />
+}
+
+function ProjectForm({ isOpen, onClose, project }: EditProjectDialogProps) {
     const { fetchProjects, isLoading } = useProjectStore()
     const [name, setName] = useState(project.name)
     const [color, setColor] = useState(project.color)
@@ -25,13 +30,7 @@ export function EditProjectDialog({ isOpen, onClose, project }: EditProjectDialo
     const [url, setUrl] = useState(project.url || '')
     const [isClientVisible, setIsClientVisible] = useState(project.is_client_visible)
 
-    useEffect(() => {
-        setName(project.name)
-        setColor(project.color)
-        setBudget(project.budget_hours_monthly?.toString() || '')
-        setUrl(project.url || '')
-        setIsClientVisible(project.is_client_visible)
-    }, [project])
+
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()

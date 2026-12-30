@@ -9,24 +9,21 @@ import { useTranslation } from '@/stores/useLocaleStore'
 export function PreferencesSection() {
     const { t, locale, setLocale } = useTranslation()
     const { preferences, updatePreferences, fetchPreferences } = useUserPreferences()
-    const [timeFormat, setTimeFormat] = useState<'12h' | '24h'>('24h')
-    const [dateFormat, setDateFormat] = useState('DD/MM/YYYY')
-    const [firstDayOfWeek, setFirstDayOfWeek] = useState(1)
-    const [notificationsEnabled, setNotificationsEnabled] = useState(true)
+    const [timeDraft, setTimeFormat] = useState<'12h' | '24h'>()
+    const [dateDraft, setDateFormat] = useState<string>()
+    const [dayDraft, setFirstDayOfWeek] = useState<number>()
+    const [notificationDraft, setNotificationsEnabled] = useState<boolean>()
+    const timeFormat = timeDraft ?? preferences?.time_format ?? '24h'
+    const dateFormat = dateDraft ?? preferences?.date_format ?? 'DD/MM/YYYY'
+    const firstDayOfWeek = dayDraft ?? preferences?.first_day_of_week ?? 1
+    const notificationsEnabled = notificationDraft ?? preferences?.notifications_enabled ?? true
     const [isSaving, setIsSaving] = useState(false)
 
     useEffect(() => {
         fetchPreferences()
     }, [])
 
-    useEffect(() => {
-        if (preferences) {
-            setTimeFormat(preferences.time_format)
-            setDateFormat(preferences.date_format)
-            setFirstDayOfWeek(preferences.first_day_of_week)
-            setNotificationsEnabled(preferences.notifications_enabled)
-        }
-    }, [preferences])
+
 
     const handleSave = async () => {
         setIsSaving(true)

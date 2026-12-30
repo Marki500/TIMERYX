@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import { translations, Locale } from '@/lib/i18n/translations'
-import { useState, useEffect } from 'react'
+import { useSyncExternalStore } from 'react'
 
 interface LocaleState {
     locale: Locale
@@ -22,13 +22,10 @@ export const useLocaleStore = create<LocaleState>()(
 )
 
 // A custom hook to avoid Next.js hydration mismatch errors when reading from localStorage
+const subscribeHydration = () => () => {}
 export function useTranslation() {
     const { locale, setLocale } = useLocaleStore()
-    const [mounted, setMounted] = useState(false)
-
-    useEffect(() => {
-        setMounted(true)
-    }, [])
+    const mounted = useSyncExternalStore(subscribeHydration, () => true, () => false)
 
     // Safely get a nested key from translation object
     const t = (key: string): string => {

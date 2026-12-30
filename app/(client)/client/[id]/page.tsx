@@ -31,48 +31,49 @@ export default function ClientProjectDetailPage() {
     const [error, setError] = useState<string | null>(null)
 
     useEffect(() => {
-        loadProject()
+        async function loadProject() {
+            try {
+                const { data: { user } } = await supabase.auth.getUser()
+                if (!user) {
+                    router.push('/login')
+                    return
+                }
+
+                // Get client's projects to verify access
+                const { data: clientProjects } = await (supabase.rpc as any)('get_client_projects', {
+                    p_user_id: user.id
+                })
+
+                const projectData = clientProjects?.find((p: any) => p.project_id === projectId)
+
+                if (!projectData) {
+                    setError('Project not found or access denied')
+                    setLoading(false)
+                    return
+                }
+
+                setProject(projectData)
+
+                // Fetch tasks
+                const { data: tasksData } = await (supabase.rpc as any)('get_tasks_with_duration', {
+                    p_project_id: projectId
+                })
+
+                if (tasksData) {
+                    setTasks(tasksData)
+                }
+
+                setLoading(false)
+            } catch (err) {
+                console.error('Error loading project:', err)
+                setError('Failed to load project')
+                setLoading(false)
+            }
+        }
+        void loadProject()
     }, [projectId])
 
-    const loadProject = async () => {
-        try {
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) {
-                router.push('/login')
-                return
-            }
 
-            // Get client's projects to verify access
-            const { data: clientProjects } = await (supabase.rpc as any)('get_client_projects', {
-                p_user_id: user.id
-            })
-
-            const projectData = clientProjects?.find((p: any) => p.project_id === projectId)
-
-            if (!projectData) {
-                setError('Project not found or access denied')
-                setLoading(false)
-                return
-            }
-
-            setProject(projectData)
-
-            // Fetch tasks
-            const { data: tasksData } = await (supabase.rpc as any)('get_tasks_with_duration', {
-                p_project_id: projectId
-            })
-
-            if (tasksData) {
-                setTasks(tasksData)
-            }
-
-            setLoading(false)
-        } catch (err) {
-            console.error('Error loading project:', err)
-            setError('Failed to load project')
-            setLoading(false)
-        }
-    }
 
     const getStatusIcon = (status: string) => {
         switch (status) {

@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint app components hooks lib stores types",
+    "test": "node --test tests/*.test.mjs",
     "type-check": "tsc --noEmit",
     "test:share-links": "node --test tests/project-share-links.test.mjs",
     "test:subtasks": "node --test tests/subtasks.test.mjs"

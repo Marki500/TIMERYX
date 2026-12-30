@@ -151,7 +151,7 @@ export function AccountSection() {
                         ) : (
                             <div className="space-y-3">
                                 <p className="text-red-400 text-sm font-medium">
-                                    Escribe "ELIMINAR" para confirmar:
+                                    Escribe &quot;ELIMINAR&quot; para confirmar:
                                 </p>
                                 <input
                                     type="text"

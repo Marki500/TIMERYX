@@ -1,20 +1,17 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useUserStore } from '@/stores/useUserStore'
 
 export function ProfileForm() {
     const { profile, setProfile } = useUserStore()
-    const [fullName, setFullName] = useState('')
+    const [draft, setFullName] = useState<string>()
+    const fullName = draft ?? profile?.full_name ?? ''
     const [isLoading, setIsLoading] = useState(false)
     const [message, setMessage] = useState('')
 
-    useEffect(() => {
-        if (profile?.full_name) {
-            setFullName(profile.full_name)
-        }
-    }, [profile])
+
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()

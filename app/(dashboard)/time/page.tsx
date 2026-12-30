@@ -19,7 +19,7 @@ export default function TimeTrackingPage() {
                 <h2 className="text-xl font-bold text-white mb-2">Focus Mode</h2>
                 <p className="text-zinc-400 text-center max-w-md">
                     Use the global timer in the bottom right to track tasks.
-                    This page will act as a "Focus Mode" dashboard in the future.
+                    This page will act as a &quot;Focus Mode&quot; dashboard in the future.
                 </p>
             </div>
 

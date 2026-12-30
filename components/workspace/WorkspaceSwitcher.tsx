@@ -1,5 +1,6 @@
 'use client'
 
+import { useTranslation } from '@/stores/useLocaleStore'
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -12,7 +13,7 @@ import { CreateWorkspaceModal } from './CreateWorkspaceModal'
 export function WorkspaceSwitcher() {
     const [isOpen, setIsOpen] = useState(false)
     const [showCreateModal, setShowCreateModal] = useState(false)
-    const [mounted, setMounted] = useState(false)
+    const { isMounted: mounted } = useTranslation()
     const buttonRef = useRef<HTMLButtonElement>(null)
     const [position, setPosition] = useState({ top: 0, left: 0 })
 
@@ -20,9 +21,6 @@ export function WorkspaceSwitcher() {
     const displayWorkspaces = workspaces
     const activeWorkspace = currentWorkspace || (workspaces.length > 0 ? workspaces[0] : null)
 
-    useEffect(() => {
-        setMounted(true)
-    }, [])
 
     const toggleDropdown = () => {
         if (!isOpen && buttonRef.current) {

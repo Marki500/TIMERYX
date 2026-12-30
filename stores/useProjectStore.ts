@@ -46,7 +46,6 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
         const { data, error } = await supabase
             .from('projects')
-            // @ts-ignore
             .insert(project)
             .select()
             .single()
@@ -68,7 +67,6 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
         const { data, error } = await supabase
             .from('projects')
-            // @ts-ignore
             .update(project)
             .eq('id', id)
             .select()
